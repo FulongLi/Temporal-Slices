@@ -31,6 +31,8 @@ export default defineConfig({
   build: {
     target: "es2022",
     chunkSizeWarningLimit: 1600,
+    // Two pages: the lunar archive, and the portrait of a life.
+    rolldownOptions: { input: ["index.html", "life.html"] },
   },
   test: {
     include: ["tests/**/*.test.ts"],

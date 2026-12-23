@@ -140,6 +140,39 @@ The block is no longer plain cold glass. At rest it stays mostly silver, black a
 
 All of it is tuned from one object, `SPECTRAL_LOOK` in `volume/SpectralLook.ts`. The shared shader functions (`fresnelTerm`, `spectralPalette`, `thinFilmColor`, `spectralBand`, `causticField`, `membraneFilm`) live in `shaders/spectral.glsl`.
 
+## The portrait of a life (prototype)
+
+`life.html` is a second page on its own small engine: every photograph of a
+life, one slice per year, dozens of photographs to a slice.
+
+- **Portrait.** Seen from the front, all the slices together form one face.
+  Every year is a layer at its own depth, and each photograph sits on the line
+  of sight through its part of the face, so turning the portrait pulls it apart
+  into years. Hovering lights up the year a photograph belongs to.
+- **Timeline.** The slices stand along a thread of light. Drag, scroll, use the
+  arrow keys or the slider.
+- **Year.** A slice unfolds around the observer.
+- **Photograph.** One comes forward; the rest step back.
+
+Esc or the button at the top right always goes back one step.
+
+The observer never moves, only the photographs do. That is comfortable in a
+headset, and `src/life/engine/` is plain TypeScript with no DOM or Three.js, so
+another renderer can take it over.
+
+Without an archive the page draws placeholder pictures. To build one (needs
+Pillow):
+
+```bash
+python3 scripts/build-life-pack.py ~/photos --portrait face.jpg --birth 1944 --name "…"
+```
+
+Photographs are filed by the year in their EXIF data. The archive goes to
+`public/local/life/`, which Git ignores and production builds leave out, so
+private photographs never reach the repository or the public site. Restart the
+dev server after building one. Portraits
+work best on a black background, with the face lit clearly.
+
 ## Architecture
 
 ```
