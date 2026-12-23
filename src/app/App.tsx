@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { DatasetRegistry } from "../data";
-import { normalizeDataset } from "../engine";
+import { normalizeDataset, parseSliceCount } from "../engine";
 import { createRuntime, RuntimeContext } from "../scene/runtime";
 import { TemporalScene } from "../scene/TemporalScene";
 import { TemporalHUD, TemporalIntro } from "../ui/TemporalHUD";
@@ -15,11 +15,10 @@ export function App({ registry }: { registry: DatasetRegistry }) {
     const params = new URLSearchParams(window.location.search);
     const requested = params.get("dataset") ?? defaultId;
     const dataset = normalizeDataset(datasets[requested] ?? datasets[defaultId]);
-    const count = Number(params.get("slices")) || undefined;
     return createRuntime(dataset, {
       reducedMotion: prefersReducedMotion(),
       baseUrl: import.meta.env.BASE_URL,
-      count,
+      count: parseSliceCount(params.get("slices")),
       quality: parseQuality(params.get("quality")),
     });
   }, [registry]);

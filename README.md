@@ -53,7 +53,7 @@ Open the printed URL (default http://localhost:5173).
 | `npm test` | Engine and dataset tests (Vitest) |
 | `npm run import:images -- <folder> --id <id>` | Turn a folder of images into a local, untracked dataset (see below) |
 
-URL parameters: `?dataset=<id>` picks an archive; `?slices=<n>` changes the slice count (default 512); `?quality=high|medium|low` sets the optical quality (default `high`).
+URL parameters: `?dataset=<id>` picks an archive; `?slices=<n>` changes the slice count (default 512, limited to 16–2048); `?quality=high|medium|low` sets the optical quality (default `high`).
 
 ### Deployment
 
@@ -81,7 +81,7 @@ Local, untracked imagery (`public/local/`, `src/data/local/`) is never published
 | `Home` / `End` | Travel to the beginning / end |
 | Double-click / `Enter` | Enter the slice |
 | `Esc` | Leave the moment, release the slice, then reset the view |
-| Touch drag | Travel |
+| Touch | Drag to travel, tap to draw a slice out; buttons step inside, release and return |
 
 With `prefers-reduced-motion`, travel is near-instant, the volume does not wave or breathe, the arrival is skipped, and the passage into a slice is short and direct.
 
@@ -152,7 +152,7 @@ Temporal Dataset (JSON + a few images)   ← any world: a city, a person, a land
 
 ```
 src/
-├── app/                         App wiring, styles
+├── app/                         App wiring, error screen, styles
 ├── engine/                      ← knows nothing about rendering or content
 │   ├── types.ts                 TemporalDataset, TemporalMomentData
 │   ├── TemporalDataset.ts       validation, labels, phases
@@ -164,6 +164,7 @@ src/
 │   ├── TemporalLOD.ts           which moments deserve full resolution
 │   ├── TemporalState.ts         interaction state machine + tiny store
 │   ├── TemporalTransition.ts    the Enter Slice timeline and camera path
+│   ├── retry.ts                 retry with backoff, for imagery
 │   └── math.ts
 ├── volume/                      ← the volume renderer
 │   ├── TemporalVolume.tsx       engine state → uniforms, pointer picking

@@ -10,7 +10,7 @@ import {
   UnsignedByteType,
   type Texture,
 } from "three";
-import type { TemporalDataset } from "../engine";
+import { withRetry, type TemporalDataset } from "../engine";
 
 /**
  * Imagery for the temporal volume.
@@ -27,6 +27,8 @@ import type { TemporalDataset } from "../engine";
 const HIGH_EDGE = 1800;
 const LAYER_EDGE = 1800;
 const HIGH_LINGER_MS = 4000;
+/** Rest before asking again for full-resolution imagery that could not be loaded. */
+const HIGH_RETRY_MS = 15000;
 const MAX_HIGH = 6;
 const MAX_LAYER_SETS = 2;
 /** Background colour unloaded layers start with (matches the scene). */
@@ -47,6 +49,14 @@ function blankTexture() {
   return texture;
 }
 
+/** Free a set of depth layers once it has arrived; one that failed holds nothing. */
+function releaseSet(set: Promise<Texture[]>) {
+  set.then(
+    (textures) => textures.forEach((t) => t.dispose()),
+    () => {},
+  );
+}
+
 export class TemporalVolumeTextures {
   readonly blank: Texture = blankTexture();
   readonly array: DataArrayTexture;
@@ -61,6 +71,8 @@ export class TemporalVolumeTextures {
   readonly high: (Texture | null)[];
   private highState: HighState[];
   private wantedAt: number[];
+  /** Not before this time may a moment's full-resolution load start. */
+  private highRetryAt: number[];
   private images = new Map<string, Promise<HTMLImageElement>>();
   private layerSets = new Map<number, Promise<Texture[]>>();
   private loadingHigh = false;
@@ -93,6 +105,7 @@ export class TemporalVolumeTextures {
     this.high = Array(n).fill(null);
     this.highState = Array(n).fill("none");
     this.wantedAt = Array(n).fill(-Infinity);
+    this.highRetryAt = Array(n).fill(-Infinity);
   }
 
   private aspect() {
@@ -103,19 +116,24 @@ export class TemporalVolumeTextures {
     return /^(https?:|data:|blob:|\/)/.test(path) ? path : this.baseUrl + path;
   }
 
+  /** Load an image once, riding out brief network failures. A final failure is forgotten, so it can be asked for again. */
   private image(path: string) {
     const url = this.url(path);
     let request = this.images.get(url);
     if (!request) {
-      request = new Promise<HTMLImageElement>((resolve, reject) => {
-        const img = new Image();
-        img.decoding = "async";
-        img.crossOrigin = "anonymous";
-        img.onload = () => resolve(img);
-        img.onerror = () => reject(new Error(`Could not load ${url}`));
-        img.src = url;
-      });
+      request = withRetry(
+        () =>
+          new Promise<HTMLImageElement>((resolve, reject) => {
+            const img = new Image();
+            img.decoding = "async";
+            img.crossOrigin = "anonymous";
+            img.onload = () => resolve(img);
+            img.onerror = () => reject(new Error(`Could not load ${url}`));
+            img.src = url;
+          }),
+      );
       this.images.set(url, request);
+      request.catch(() => this.images.delete(url));
     }
     return request;
   }
@@ -199,27 +217,31 @@ export class TemporalVolumeTextures {
     target.setHSL(hsl.h, Math.min(1, hsl.s * 1.4 + 0.1), 0.6);
   }
 
+  /** Draw one moment into its array layer. */
+  private async fillLayer(index: number) {
+    const source = this.dataset.moments[index].image;
+    if (!source) return;
+    try {
+      const canvas = await this.rasterise(source, this.width, this.height, true);
+      if (this.disposed) return;
+      const pixels = canvas.getContext("2d")!.getImageData(0, 0, this.width, this.height).data;
+      (this.array.image.data as Uint8Array).set(pixels, index * this.width * this.height * 4);
+      this.array.addLayerUpdate(index);
+      this.array.needsUpdate = true;
+      this.loaded[index] = true;
+      this.averageColour(canvas, index);
+    } catch (error) {
+      console.warn(error);
+    }
+  }
+
   /** Fill every moment's array layer, nearest to moment `from` first. */
   async loadAll(from: number, concurrency = 3) {
     const order = this.dataset.moments.map((_, i) => i).sort((a, b) => Math.abs(a - from) - Math.abs(b - from));
     const next = async (): Promise<void> => {
       const index = order.shift();
       if (index === undefined || this.disposed) return;
-      const source = this.dataset.moments[index].image;
-      if (source) {
-        try {
-          const canvas = await this.rasterise(source, this.width, this.height, true);
-          if (this.disposed) return;
-          const pixels = canvas.getContext("2d")!.getImageData(0, 0, this.width, this.height).data;
-          (this.array.image.data as Uint8Array).set(pixels, index * this.width * this.height * 4);
-          this.array.addLayerUpdate(index);
-          this.array.needsUpdate = true;
-          this.loaded[index] = true;
-          this.averageColour(canvas, index);
-        } catch (error) {
-          console.warn(error);
-        }
-      }
+      await this.fillLayer(index);
       // Yield between rasterisations so the first frames stay smooth.
       await new Promise((resolve) => setTimeout(resolve, 0));
       return next();
@@ -249,7 +271,7 @@ export class TemporalVolumeTextures {
     if (this.loadingHigh || held >= MAX_HIGH) return;
     let best = -1;
     for (let i = 0; i < this.high.length; i++) {
-      if (this.highState[i] !== "none" || now - this.wantedAt[i] > 100) continue;
+      if (this.highState[i] !== "none" || now - this.wantedAt[i] > 100 || now < this.highRetryAt[i]) continue;
       if (best < 0 || this.wantedAt[i] > this.wantedAt[best]) best = i;
     }
     if (best >= 0) void this.loadHigh(best);
@@ -266,9 +288,12 @@ export class TemporalVolumeTextures {
       if (this.disposed) return;
       this.high[index] = this.canvasTexture(canvas);
       this.highState[index] = "ready";
+      // Its place in the volume may have stayed dark while the network was down.
+      if (!this.loaded[index]) void this.fillLayer(index);
     } catch (error) {
       console.warn(error);
       this.highState[index] = "none";
+      this.highRetryAt[index] = performance.now() + HIGH_RETRY_MS;
     } finally {
       this.loadingHigh = false;
     }
@@ -286,11 +311,15 @@ export class TemporalVolumeTextures {
       const { width, height } = this.sizeFor(LAYER_EDGE);
       request = Promise.all(sources.map(async (source) => this.canvasTexture(await this.rasterise(source, width, height))));
       this.layerSets.set(moment, request);
+      const started = request;
+      started.catch(() => {
+        if (this.layerSets.get(moment) === started) this.layerSets.delete(moment);
+      });
       // Keep only the most recent few sets in memory.
       while (this.layerSets.size > MAX_LAYER_SETS) {
         const [oldest, set] = this.layerSets.entries().next().value!;
         this.layerSets.delete(oldest);
-        void set.then((textures) => textures.forEach((t) => t.dispose()));
+        releaseSet(set);
       }
     }
     return request;
@@ -300,7 +329,7 @@ export class TemporalVolumeTextures {
     this.disposed = true;
     this.array.dispose();
     for (const t of this.high) t?.dispose();
-    for (const set of this.layerSets.values()) void set.then((textures) => textures.forEach((t) => t.dispose()));
+    for (const set of this.layerSets.values()) releaseSet(set);
     this.blank.dispose();
   }
 }

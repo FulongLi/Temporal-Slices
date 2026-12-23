@@ -1,4 +1,4 @@
-import { useFrame } from "@react-three/fiber";
+import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import { Vector2, Vector3, type Mesh, type PerspectiveCamera } from "three";
 import {
@@ -43,8 +43,31 @@ export function TemporalVolume() {
     [volume, material],
   );
 
+  // Pointing: the extracted slice first, then wherever the ray enters the
+  // visible block (the present face, or a deeper slice through a side).
+  const camera = useThree((s) => s.camera);
+  const raycaster = useThree((s) => s.raycaster);
+  useEffect(() => {
+    const ndc = new Vector2();
+    runtime.pick = (x, y) => {
+      if (runtime.intro <= 0.6) return null;
+      raycaster.setFromCamera(ndc.set(x, y), camera);
+      const { origin: o, direction: d } = raycaster.ray;
+      const origin = vec3(o.x, o.y, o.z);
+      const dir = vec3(d.x, d.y, d.z);
+      const { index, amount } = runtime.focus.current;
+      if (index >= 0 && amount > 0.5) {
+        const pose = slicePose(layout, index, amount);
+        if (rayHitsSlice(pose, layout.sliceWidth, layout.sliceHeight, origin, dir)) return index;
+      }
+      return pickSlice(layout, origin, dir, clamp(runtime.navigation.position - 0.5, 0, layout.count - 1));
+    };
+    return () => {
+      runtime.pick = () => null;
+    };
+  }, [runtime, layout, camera, raycaster]);
+
   const waves = useMemo(() => new Float32Array(WAVE_SLOTS * 4), []);
-  const ndc = useMemo(() => new Vector2(), []);
   const direction = useMemo(() => new Vector3(), []);
   const hover = useRef({ index: -1, spring: new Spring(0, 9, 1) });
   const high = useRef(0);
@@ -120,22 +143,8 @@ export function TemporalVolume() {
     } else high.current = 0;
     u.uHighReady.value = high.current;
 
-    // Pointing: the extracted slice first, then wherever the ray enters the
-    // visible block (the present face, or a deeper slice through a side).
-    let picked: number | null = null;
     const browsing = s.mode === "observe" || s.mode === "focus";
-    if (browsing && runtime.pointer.inside && runtime.intro > 0.6) {
-      ndc.set(runtime.pointer.x, runtime.pointer.y);
-      state.raycaster.setFromCamera(ndc, camera);
-      const { origin: o, direction: d } = state.raycaster.ray;
-      const origin = vec3(o.x, o.y, o.z);
-      const dir = vec3(d.x, d.y, d.z);
-      if (cur.index >= 0 && cur.amount > 0.5) {
-        const pose = slicePose(layout, cur.index, cur.amount);
-        if (rayHitsSlice(pose, layout.sliceWidth, layout.sliceHeight, origin, dir)) picked = cur.index;
-      }
-      if (picked === null) picked = pickSlice(layout, origin, dir, clamp(nav.position - 0.5, 0, layout.count - 1));
-    }
+    const picked = browsing && runtime.pointer.inside ? runtime.pick(runtime.pointer.x, runtime.pointer.y) : null;
     if (picked !== s.hover) {
       runtime.store.dispatch({ type: "hover", index: picked });
       document.body.style.cursor = picked !== null ? "pointer" : "";

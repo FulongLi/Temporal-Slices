@@ -17,6 +17,7 @@ import {
   momentPhase,
   momentPosition,
   normalizeDataset,
+  parseSliceCount,
   phaseSegments,
   pickSlice,
   rayHitsSlice,
@@ -34,6 +35,7 @@ import {
   TemporalNavigation,
   TemporalWaves,
   vec3,
+  withRetry,
 } from "../src/engine";
 import { drawOrder } from "../src/volume/TemporalVolumeGeometry";
 
@@ -423,5 +425,36 @@ describe("passage optics", () => {
     const inside = passageOptics(1);
     expect(inside.interference).toBeLessThan(0.01);
     expect(inside.film).toBeLessThan(0.01);
+  });
+});
+
+describe("slice count", () => {
+  it("accepts whole counts, rounds and clamps the rest, and ignores nonsense", () => {
+    expect(parseSliceCount("512")).toBe(512);
+    expect(parseSliceCount("100.4")).toBe(100);
+    expect(parseSliceCount("1")).toBe(16);
+    expect(parseSliceCount("70000")).toBe(2048);
+    for (const bad of [null, undefined, "", "abc", "0", "-5", "Infinity"]) expect(parseSliceCount(bad)).toBeUndefined();
+  });
+});
+
+describe("retry", () => {
+  const flaky = (failures: number) => {
+    let calls = 0;
+    return async () => {
+      if (++calls <= failures) throw new Error(`failure ${calls}`);
+      return calls;
+    };
+  };
+
+  it("backs off between tries until the task succeeds", async () => {
+    const waits: number[] = [];
+    const wait = async (ms: number) => void waits.push(ms);
+    await expect(withRetry(flaky(2), { delay: 100, wait })).resolves.toBe(3);
+    expect(waits).toEqual([100, 200]);
+  });
+
+  it("gives up with the last error", async () => {
+    await expect(withRetry(flaky(9), { attempts: 3, wait: async () => {} })).rejects.toThrow("failure 3");
   });
 });
