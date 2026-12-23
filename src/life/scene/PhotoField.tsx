@@ -129,7 +129,7 @@ export function PhotoField() {
       }),
     [thumbs, blank],
   );
-  const detail = useRef<{ age: number; texture: Texture | null }>({ age: -1, texture: null });
+  const detail = useRef<{ age: number; texture: Texture | null; failed?: boolean }>({ age: -1, texture: null });
   useEffect(
     () => () => {
       geometry.dispose();
@@ -149,9 +149,10 @@ export function PhotoField() {
     // Full-size photographs for the year that is opening.
     const { open, openAge } = runtime.pose;
     const u = material.uniforms;
+    if (open === 0 && detail.current.failed) detail.current = { age: -1, texture: null };
     if (open > 0 && detail.current.age !== openAge) {
       detail.current.texture?.dispose();
-      const wanted = { age: openAge, texture: null as Texture | null };
+      const wanted: typeof detail.current = { age: openAge, texture: null };
       detail.current = wanted;
       u.uDetail.value = blank;
       u.uDetailReady.value = 0;
@@ -166,7 +167,7 @@ export function PhotoField() {
         .catch((error) => {
           console.warn(error);
           // The thumbnails stay; opening the year again asks once more.
-          if (runtime.pose.open === 0 && detail.current === wanted) detail.current = { age: -1, texture: null };
+          wanted.failed = true;
         });
     }
     if (detail.current.texture) u.uDetailReady.value = damp(u.uDetailReady.value, 1, 4, dt);
