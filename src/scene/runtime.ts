@@ -90,6 +90,11 @@ export interface TemporalRuntime {
     /** Optics of the Enter Slice passage. */
     optics: PassageOptics;
   };
+  /**
+   * The slice drawn at a point in normalised device coordinates, or null.
+   * Provided by the volume renderer once it is mounted.
+   */
+  pick(x: number, y: number): number | null;
   /** The moment slice `index` mostly shows. */
   momentOf(index: number): number;
 }
@@ -131,6 +136,7 @@ export function createRuntime(
     focus: { current: slot(), previous: slot() },
     transition: { progress: 0, start: null, center: null, normal: null, cover: 1, sliceScale: 1, entrySlope: 1 },
     frame: { flare: 0, distort: 0, speed: 0, travel: 0, motion: 0, optics: { ...NO_PASSAGE } },
+    pick: () => null,
     momentOf: (index) => dominantMoment(sampling, index),
   };
 }

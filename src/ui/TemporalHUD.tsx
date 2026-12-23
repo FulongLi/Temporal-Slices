@@ -5,10 +5,26 @@ import { useRuntime, useTemporalState } from "../scene/runtime";
 /** Seconds the running date stays after travel stops. */
 const TRAVEL_LINGER = 1.4;
 
+/** Whether the observer is using touch: a guess from the device, corrected by each press. */
+function useTouch() {
+  const [touch, setTouch] = useState(() => window.matchMedia?.("(hover: none) and (pointer: coarse)").matches ?? false);
+  useEffect(() => {
+    const onPress = (event: PointerEvent) => {
+      // A press on a button must not remove the button before its click arrives.
+      if (event.target instanceof Element && event.target.closest("button")) return;
+      setTouch(event.pointerType === "touch");
+    };
+    window.addEventListener("pointerdown", onPress);
+    return () => window.removeEventListener("pointerdown", onPress);
+  }, []);
+  return touch;
+}
+
 /**
  * Almost no interface. At rest only the archive's name remains, faintly.
  * While travelling, the date of the present runs like an odometer and then
  * fades; metadata appears only when a slice has been drawn out of the block.
+ * On touch, where there are no keys, buttons enter and leave a moment.
  * The running values update straight into the DOM every frame; everything
  * else re-renders only when the interaction state changes.
  */
@@ -18,6 +34,7 @@ export function TemporalHUD() {
   const mode = useTemporalState((s) => s.mode);
   const focus = useTemporalState((s) => s.focus);
   const interacted = useTemporalState((s) => s.interacted);
+  const touch = useTouch();
   const root = useRef<HTMLDivElement>(null);
   const date = useRef<HTMLSpanElement>(null);
   const index = useRef<HTMLSpanElement>(null);
@@ -61,7 +78,8 @@ export function TemporalHUD() {
 
   let hint = "";
   const intro = mode === "observe" && !interacted && !hintExpired;
-  if (intro) hint = "Scroll to travel through time · Click to draw out a moment";
+  if (intro) hint = `${touch ? "Swipe" : "Scroll"} to travel through time · ${touch ? "Tap" : "Click"} to draw out a moment`;
+  else if (touch) hint = "";
   else if (mode === "focus") hint = "Enter — step inside\n← → — move through time\nEsc — release";
   else if (mode === "inside") hint = "Esc — return to the archive";
   // Keep the last words on screen while they fade out.
@@ -70,8 +88,14 @@ export function TemporalHUD() {
     if (hint) setShownHint({ text: hint, intro });
   }, [hint, intro]);
 
+  const release = () => runtime.store.dispatch({ type: "escape" });
+  const enter = () => {
+    if (focus !== null) navigation.goTo(focus);
+    runtime.store.dispatch({ type: "enter" });
+  };
+
   return (
-    <div ref={root} className={`hud mode-${mode} ${examining ? "is-examining" : ""}`}>
+    <div ref={root} className={`hud mode-${mode} ${examining ? "is-examining" : ""} ${touch ? "is-touch" : ""}`}>
       <header className="hud-archive">
         <span className="hud-kicker">Temporal Archive</span>
         <span className="hud-title">{dataset.title}</span>
@@ -101,10 +125,32 @@ export function TemporalHUD() {
 
       <div className={`hud-hint ${hint ? "is-visible" : ""} ${shownHint.intro ? "is-intro" : ""}`}>{shownHint.text}</div>
 
+      {touch && mode === "focus" && (
+        <div className="hud-actions">
+          <button type="button" onClick={release}>
+            Release
+          </button>
+          <button type="button" onClick={enter}>
+            Step inside
+          </button>
+        </div>
+      )}
+      {touch && mode === "inside" && (
+        <div className="hud-actions">
+          <button type="button" onClick={release}>
+            Return to the archive
+          </button>
+        </div>
+      )}
+
       <p className="visually-hidden" aria-live="polite">
         {moment
           ? `${moment.timeLabel}${moment.phase ? `, ${moment.phase}` : ""}. ${moment.title ?? ""}. ${
-              mode === "inside" ? "Inside this moment. Press Escape to return." : "Press Enter to step inside."
+              mode === "inside"
+                ? `Inside this moment. ${touch ? "" : "Press Escape to return."}`
+                : touch
+                  ? ""
+                  : "Press Enter to step inside."
             }`
           : ""}
       </p>

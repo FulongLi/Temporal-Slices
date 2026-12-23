@@ -28,6 +28,16 @@ export interface SliceSampling {
   momentSlice: Float64Array;
 }
 
+/** Slice counts the volume can be built from; beyond these it stops reading as one block. */
+export const SLICE_LIMITS = { min: 16, max: 2048 };
+
+/** A slice count from user input: whole and within limits, or undefined when it is not a positive number. */
+export function parseSliceCount(value: string | null | undefined): number | undefined {
+  const count = Number(value);
+  if (!Number.isFinite(count) || count <= 0) return undefined;
+  return clamp(Math.round(count), SLICE_LIMITS.min, SLICE_LIMITS.max);
+}
+
 /** Fraction of each interval between moments during which an image holds. */
 export const DEFAULT_HOLD = 0.5;
 

@@ -9,3 +9,4 @@ export * from "./TemporalState";
 export * from "./TemporalTransition";
 export * from "./TemporalFocus";
 export * from "./TemporalWaves";
+export * from "./retry";

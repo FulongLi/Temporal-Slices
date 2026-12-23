@@ -239,6 +239,40 @@ body,
   transition-delay: 1.6s;
 }
 
+/* Touch has no keys: buttons to enter, release and return. */
+.hud-actions {
+  position: absolute;
+  right: var(--gutter);
+  bottom: calc(var(--gutter) + env(safe-area-inset-bottom));
+  display: flex;
+  gap: 10px;
+  animation: intro-in 0.7s 0.4s ease both;
+}
+
+.hud-actions button {
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid var(--ink-faint);
+  border-radius: 2px;
+  background: rgba(2, 3, 5, 0.6);
+  color: var(--ink);
+  font: inherit;
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+
+.hud-actions button:active {
+  background: rgba(159, 203, 255, 0.18);
+}
+
+/* The record leaves room for the buttons beside it. */
+.hud.is-touch .hud-moment {
+  max-width: min(440px, calc(100vw - 2 * var(--gutter) - 280px));
+}
+
 /* Inside a moment, the archive's chrome recedes. */
 .hud.mode-inside .hud-archive,
 .hud.mode-entering .hud-archive {
@@ -249,6 +283,37 @@ body,
 .hud.mode-exiting .hud-moment {
   opacity: 0.4;
   transition: opacity 0.6s ease;
+}
+
+/* ─── Error ───────────────────────────────────────────────────────── */
+
+.error-screen {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: var(--gutter);
+  text-align: center;
+}
+
+.error-screen h1 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0.6em;
+  text-transform: uppercase;
+}
+
+.error-screen p {
+  margin: 0;
+  max-width: 46ch;
+  color: var(--ink-dim);
+  font-family: var(--sans);
+  font-weight: 300;
+  font-size: 14px;
+  line-height: 1.6;
 }
 
 /* ─── Intro ───────────────────────────────────────────────────────── */
@@ -294,6 +359,11 @@ body,
 }
 
 @media (max-width: 640px) {
+  /* On narrow screens it stands above them instead. */
+  .hud.is-touch .hud-moment {
+    max-width: calc(100vw - 2 * var(--gutter));
+    bottom: calc(var(--gutter) + env(safe-area-inset-bottom) + 64px);
+  }
   .hud-detail dl {
     display: none;
   }
