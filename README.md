@@ -160,7 +160,10 @@ The observer never moves, only the photographs do. That is comfortable in a
 headset, and `src/life/engine/` is plain TypeScript with no DOM or Three.js, so
 another renderer can take it over.
 
-Without an archive the page draws placeholder pictures. To build one (needs
+Without an archive the page draws placeholder pictures around a demonstration
+portrait, `public/life/portrait.webp`. That photograph was supplied for the demo;
+its photographer and licence have not been confirmed, it is not covered by this
+repository's licence, and the page does not tell its subject's real life. To build one (needs
 Pillow):
 
 ```bash

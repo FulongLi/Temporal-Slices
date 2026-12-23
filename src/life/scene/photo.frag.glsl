@@ -41,11 +41,11 @@ void main() {
   // Portrait: the cell's colour, modulated by the photograph's own contrast.
   float own = dot(photo, vec3(0.2126, 0.7152, 0.0722));
   float mean = dot(vAverage, vec3(0.2126, 0.7152, 0.0722));
-  float relief = clamp(pow((own + 0.02) / (mean + 0.02), 0.62), 0.45, 1.7);
+  float relief = clamp(pow((own + 0.02) / (mean + 0.02), 0.5), 0.6, 1.5);
   // Deepen the face a little: mosaics flatten contrast.
-  vec3 want = vTarget * pow(dot(vTarget, vec3(0.2126, 0.7152, 0.0722)) + 0.02, 0.32) * 1.05;
+  vec3 want = vTarget * pow(dot(vTarget, vec3(0.2126, 0.7152, 0.0722)) + 0.02, 0.16) * 1.02;
   vec3 hue = photo / (own + 0.02) * dot(want, vec3(0.2126, 0.7152, 0.0722));
-  vec3 tile = mix(want, hue, 0.2) * relief;
+  vec3 tile = mix(want, hue, 0.14) * relief;
   vec3 col = mix(photo, tile, vLight.x) * vLight.z;
 
   // A thin bright edge, iridescent while the photograph moves or is pointed at.

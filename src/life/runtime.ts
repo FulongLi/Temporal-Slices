@@ -29,7 +29,7 @@ export interface LifeRuntime {
 }
 
 export function createLifeRuntime(pack: LifePack, still: boolean): LifeRuntime {
-  const cells = cutCells(pack.portrait, Math.round(pack.years.length * PER_YEAR * 0.68));
+  const cells = cutCells(pack.portrait, Math.round(pack.years.length * PER_YEAR * 0.84));
   const tiles = assignTiles(cells, pack.years, pack.average, PER_YEAR);
   const store = createLifeStore(
     pack.years.map((y) => y.length),
@@ -99,9 +99,9 @@ export function createLifeRuntime(pack: LifePack, still: boolean): LifeRuntime {
       }
       const leanX = pointer.inside && !still ? pointer.x : 0;
       const leanY = pointer.inside && !still ? pointer.y : 0;
-      const sway = still ? 0 : 0.014 * Math.sin(pose.clock * 0.4);
+      const sway = still ? 0 : 0.008 * Math.sin(pose.clock * 0.4);
       const arrive = 1 - pose.intro;
-      pose.yaw = damp(pose.yaw, orbit.yaw + leanX * 0.05 + sway + arrive * 0.5, 5, dt);
+      pose.yaw = damp(pose.yaw, orbit.yaw + leanX * 0.035 + sway + arrive * 0.5, 5, dt);
       pose.pitch = damp(pose.pitch, orbit.pitch - leanY * 0.03, 5, dt);
       pose.look = damp(pose.look, gaze.yaw - leanX * 0.1, 5, dt);
       pose.lookUp = damp(pose.lookUp, gaze.pitch - leanY * 0.04, 5, dt);

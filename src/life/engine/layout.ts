@@ -123,6 +123,7 @@ export function arrange(tiles: Tiles, pose: LifePose, out: TileBuffers) {
   const sy = Math.sin(pose.yaw);
   const cp = Math.cos(pose.pitch);
   const sp = Math.sin(pose.pitch);
+  const closed = 0.035 * (1 - smoothstep(0.03, 0.3, Math.hypot(pose.yaw, pose.pitch)));
   const breath = still ? 0 : 0.1;
   const openShare = perYear > 0 ? 1 / perYear : 0;
 
@@ -151,7 +152,8 @@ export function arrange(tiles: Tiles, pose: LifePose, out: TileBuffers) {
       const s = (EYE - z) / EYE;
       x = tiles.cell[i * 3] * fit * s;
       y = tiles.cell[i * 3 + 1] * fit * s;
-      size = size0 * fit * s * 1.02;
+      // Near the front, neighbours overlap a little, so small turns open no gaps in the face.
+      size = size0 * fit * s * 1.02 + closed;
     } else {
       const angle = a * TAU + clock * 0.012 * (b > 0.5 ? 1 : -1);
       const r = 6.2 + b * 6;
