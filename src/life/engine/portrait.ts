@@ -132,12 +132,17 @@ export function fitTiles(tiles: Tiles, layout: TemporalLayout, stand: Stand, opt
     let next = now;
     if (home >= first && home <= last) next = home;
     else if (now < first || now > last) {
-      next = first + Math.floor(random() * (last - first + 1));
-      // A slice without photographs has none to give: take the nearest that has.
-      for (let k = 1; !filled(next) && k < layout.count; k++) {
-        if (next + k < layout.count && filled(next + k)) next += k;
-        else if (next - k >= 0 && filled(next - k)) next -= k;
+      // Any slice of the run that has photographs; failing that the nearest
+      // beyond it, always the same one, so a tile at rest stays put.
+      const span = last - first + 1;
+      const start = Math.floor(random() * span);
+      next = -1;
+      for (let k = 0; next < 0 && k < span; k++) if (filled(first + ((start + k) % span))) next = first + ((start + k) % span);
+      for (let k = 1; next < 0 && k < layout.count; k++) {
+        if (last + k < layout.count && filled(last + k)) next = last + k;
+        else if (first - k >= 0 && filled(first - k)) next = first - k;
       }
+      if (next < 0) continue;
     }
     if (next === now) continue;
     tiles.year[i] = next;

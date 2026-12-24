@@ -144,6 +144,19 @@ describe("the portrait", () => {
     }
   });
 
+  it("stays at rest where a line of sight meets only slices without photographs", () => {
+    const { own, stand } = seen(0.66);
+    const options = {
+      front: 0,
+      from: 0,
+      filled: (s: number) => s % 20 === 0,
+      choose: () => 0,
+      random: Math.random,
+    };
+    fitTiles(own, layout, stand, options);
+    expect(fitTiles(own, layout, stand, options)).toBe(false);
+  });
+
   it("gives every photograph back to its own year at the front", () => {
     const side = seen(1);
     side.fit();
