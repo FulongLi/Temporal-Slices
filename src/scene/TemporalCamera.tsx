@@ -2,6 +2,7 @@ import { useFrame } from "@react-three/fiber";
 import { useRef } from "react";
 import type { PerspectiveCamera } from "three";
 import {
+  add,
   clamp,
   coverDistance,
   damp,
@@ -77,9 +78,13 @@ export function TemporalCamera() {
       const t = easeInOutCubic(focusAmount);
       desired = { position: mix3(desired.position, f.position, t), target: mix3(desired.target, f.target, t) };
     }
-    // Narrow or portrait viewports step back along the line of sight so the
-    // block still fits. A person stays closer: their face matters more than
-    // the block's far end.
+    if (runtime.life) {
+      // The cover matters more than the block's far end: look nearer to it,
+      // and in a narrow view nearer still, so all of it is in the frame.
+      const near = lerp(1, 2.6, smoothstep(1.4, 0.6, aspect)) * (1 - focusAmount);
+      desired = { position: add(desired.position, vec3(0, 0, near)), target: add(desired.target, vec3(0, 0, near)) };
+    }
+    // Narrow or portrait viewports step back along the line of sight so the block still fits.
     const fit = runtime.life ? clamp(1.6 / aspect, 1, 1.7) * lerp(0.92, 1, focusAmount) : clamp(1.6 / aspect, 1, 2.6);
     if (fit !== 1) desired.position = mix3(desired.target, desired.position, fit);
 

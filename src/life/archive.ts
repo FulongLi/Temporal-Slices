@@ -1,7 +1,7 @@
-import { normalizeDataset, type TemporalDataset, type TemporalLayout, type Vec3 } from "../engine";
+import { normalizeDataset, type TemporalDataset, type Vec3 } from "../engine";
 import type { MomentPainter } from "../volume/TemporalVolumeTextures";
-import { assignTiles, closest, cutCells, seeded, type Tiles } from "./engine/mosaic";
-import { fitTiles, pickPortrait, type Stand } from "./engine/portrait";
+import { assignTiles, cutCells, type Tiles } from "./engine/mosaic";
+import { type Cover, pickPortrait } from "./engine/portrait";
 import { PAGE, THUMB, type LifePack } from "./pack";
 
 /** Width of a slice over its height. */
@@ -41,12 +41,10 @@ export interface LifeArchive {
   periods: Period[];
   dataset: TemporalDataset;
   tiles: Tiles;
-  /** Where the portrait stands now; set as the view changes. */
-  stand: Stand | null;
+  /** Where the portrait is now; set as the view changes. */
+  cover: Cover | null;
   /** Paint a period as one slice. */
   paint: MomentPainter;
-  /** Bring the portrait's photographs into slices the observer sees them through. */
-  fit(layout: TemporalLayout, front: number, from: number): boolean;
   pickPortrait(origin: Vec3, dir: Vec3): number | null;
 }
 
@@ -65,7 +63,6 @@ export function cutPeriods({ years, halves, birth }: Pick<LifePack, "years" | "h
 export function createLifeArchive(pack: LifePack, slicing: Slicing = 1): LifeArchive {
   const periods = cutPeriods(pack, slicing);
   const photos = periods.map((p) => p.photos);
-  const random = seeded(11);
   const tiles = assignTiles(cutCells(pack.portrait, PORTRAIT_TILES), photos, pack.average, LOOSE_TILES, ASPECT);
   const archive: LifeArchive = {
     pack,
@@ -79,7 +76,7 @@ export function createLifeArchive(pack: LifePack, slicing: Slicing = 1): LifeArc
       moments: periods.map((p, i) => ({ id: `period-${i}`, time: i / slicing, timeLabel: p.title })),
     }),
     tiles,
-    stand: null,
+    cover: null,
     async paint(index, width, height) {
       const canvas = document.createElement("canvas");
       canvas.width = width;
@@ -109,17 +106,7 @@ export function createLifeArchive(pack: LifePack, slicing: Slicing = 1): LifeArc
       } else await Promise.all(cells.map(({ photo, x, y }) => pack.draw(ctx, photo, x, y, size)));
       return canvas;
     },
-    fit(layout, front, from) {
-      if (!archive.stand || !tiles.count) return false;
-      return fitTiles(tiles, layout, archive.stand, {
-        front,
-        from,
-        filled: (slice) => photos[slice].length > 0,
-        choose: (slice, i) => photos[slice][closest(photos[slice], pack.average, tiles.target.subarray(i * 3, i * 3 + 3), undefined, random)],
-        random,
-      });
-    },
-    pickPortrait: (origin, dir) => (archive.stand ? pickPortrait(tiles, archive.stand, origin, dir) : null),
+    pickPortrait: (origin, dir) => (archive.cover ? pickPortrait(tiles, archive.cover, origin, dir) : null),
   };
   return archive;
 }

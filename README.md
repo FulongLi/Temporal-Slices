@@ -90,7 +90,7 @@ In a person's archive there are a few more, and a button on screen for every ste
 
 | Input | Action |
 | --- | --- |
-| Drag sideways (mouse or touch) | Turn the block; the portrait turns with you, and near the front the block settles and it fills the view |
+| Drag sideways (mouse or touch) | Turn the block; near its front it settles there and the portrait on its cover fills the view |
 | 一年一片 / 半年一片 | One slice for every year, or for every half-year (remembered on the device) |
 | Click a photograph of the portrait | At the front: draw out the slice it belongs to |
 | Inside: drag, scroll | Look around |
@@ -163,13 +163,12 @@ The home page fills the same volume with one person's photographs.
   Such a dataset sets `slices: "moments"`: each moment gets exactly one slice
   instead of hundreds interpolated between them, and the motion and optics
   scale to the wider spacing.
-- **The portrait.** Smaller photographs are embedded in the glass, each in the
-  slice of its year. They slide across their slices to stay on the lines of
-  sight from the observer through their parts of the face, so the years add
-  up to one portrait from the side as well as from the front. From the side a
-  line of sight crosses only some of the slices; a part of the face whose year
-  is not among them passes to a photograph of a year that is, and returns to
-  its own at the front.
+- **The portrait** is the block's cover. It is made of smaller photographs, a
+  share of it from every year. Seen from the side they lie together on the face
+  of the first slice. Turned to the front, each goes back along the observer's
+  line of sight into the slice of its own year, and the picture stays the same.
+  Travel on from the first slice and the cover comes apart, every photograph
+  sinking into its year; travel back and it closes.
 - **A year.** Drawn out, a slice shows its photographs. Step through it as
   through any other slice, and they open out into a ring around the observer.
 - **A photograph.** One comes forward; the rest step back.
