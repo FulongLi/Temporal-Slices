@@ -61,9 +61,11 @@ export interface TemporalLayout {
   focusObserver(index: number, orbit?: ObserverOrbit): ObserverPose;
 }
 
+/** The slicing the volume's motion and optics are tuned for. */
+export const REFERENCE = { count: 512, spacing: 0.032 };
+
 export const DEFAULT_VOLUME: VolumeOptions = {
-  count: 512,
-  spacing: 0.032,
+  ...REFERENCE,
   height: 5,
   aspect: 1.6,
   view: { yaw: 0.66, pitch: 0.2, distance: 21, ahead: 3.2, follow: 0.78 },

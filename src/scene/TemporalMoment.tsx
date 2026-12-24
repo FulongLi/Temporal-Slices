@@ -21,6 +21,7 @@ import { MEMBRANE_DISTANCE, MOMENT_DEPTH, lerp, momentPhase, smoothstep, SWAP_PO
 import fragmentShader from "../shaders/membrane.frag.glsl?raw";
 import vertexShader from "../shaders/membrane.vert.glsl?raw";
 import { SPECTRAL_LOOK, SPECTRAL_QUALITY, withSpectral } from "../volume/SpectralLook";
+import { LifeYear } from "../life/LifeYear";
 import { Dust } from "./Dust";
 import { useRuntime, useTemporalState } from "./runtime";
 import { MOMENT_ORIGIN } from "./constants";
@@ -54,7 +55,7 @@ export function TemporalMoment() {
   const moment = focus === null ? null : runtime.momentOf(focus);
   const [layers, setLayers] = useState<{ moment: number; textures: Texture[] } | null>(null);
   useEffect(() => {
-    if (moment === null) return;
+    if (moment === null || runtime.life) return;
     let alive = true;
     textures
       .layers(moment)
@@ -63,7 +64,7 @@ export function TemporalMoment() {
     return () => {
       alive = false;
     };
-  }, [moment, textures]);
+  }, [moment, textures, runtime.life]);
 
   const geometry = useMemo(() => new PlaneGeometry(layout.sliceWidth, layout.sliceHeight, 48, 24), [layout]);
   const unit = useMemo(() => new PlaneGeometry(1, 1), []);
@@ -188,6 +189,7 @@ export function TemporalMoment() {
             raycast={() => null}
           />
         ))}
+      {runtime.life && <LifeYear life={runtime.life} />}
       <mesh ref={membrane} geometry={geometry} material={membraneMaterial} renderOrder={20} raycast={() => null} />
       <Dust count={700} box={[6, 4, 10]} color="#ffe6c4" size={0.8} fog={0.02} speed={runtime.reducedMotion ? 0 : 1} />
     </group>

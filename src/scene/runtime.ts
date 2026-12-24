@@ -5,6 +5,7 @@ import {
   dominantMoment,
   initialState,
   NO_PASSAGE,
+  REFERENCE,
   sampleSlices,
   Spring,
   TemporalNavigation,
@@ -23,6 +24,7 @@ import {
 } from "../engine";
 import { TemporalVolumeTextures } from "../volume/TemporalVolumeTextures";
 import type { SpectralQuality } from "../volume/SpectralLook";
+import type { LifeArchive } from "../life/archive";
 
 /** Number of temporal slices the volume is built from. */
 export const SLICE_COUNT = 512;
@@ -44,11 +46,19 @@ export interface FocusSlot {
  * directly from here inside useFrame, so the 3D scene never re-renders React.
  */
 export interface TemporalRuntime {
+  /** The archive of a person, when that is what the volume holds. */
+  life: LifeArchive | null;
   dataset: TemporalDataset;
   store: TemporalStore;
   navigation: TemporalNavigation;
   textures: TemporalVolumeTextures;
   layout: TemporalLayout;
+  /** Reference slices one slice stands for (see the motion shader). */
+  unit: number;
+  /** 0..1 as the observer faces the block and it gathers into the portrait. */
+  front: number;
+  /** Inside a moment made of many pictures: where the observer looks, radians. */
+  gaze: { yaw: number; pitch: number };
   sampling: SliceSampling;
   waves: TemporalWaves;
   reducedMotion: boolean;
@@ -95,6 +105,8 @@ export interface TemporalRuntime {
    * Provided by the volume renderer once it is mounted.
    */
   pick(x: number, y: number): number | null;
+  /** The picture at such a point inside a moment, or null. */
+  pickPhoto(x: number, y: number): number | null;
   /** The moment slice `index` mostly shows. */
   momentOf(index: number): number;
 }
@@ -103,10 +115,13 @@ const slot = (): FocusSlot => ({ index: -1, amount: 0, spring: new Spring(0, 5.2
 
 export function createRuntime(
   dataset: TemporalDataset,
-  options: { reducedMotion: boolean; baseUrl: string; start?: number; count?: number; quality?: SpectralQuality },
+  options: { reducedMotion: boolean; baseUrl: string; start?: number; count?: number; quality?: SpectralQuality; life?: LifeArchive },
 ): TemporalRuntime {
-  const count = options.count ?? SLICE_COUNT;
-  const layout = createVolumeLayout({ count, aspect: dataset.aspect ?? 1.6 });
+  const perMoment = dataset.slices === "moments";
+  const count = perMoment ? dataset.moments.length : (options.count ?? SLICE_COUNT);
+  // One slice per moment fills the same block with fewer, wider-spaced slices.
+  const unit = perMoment ? (REFERENCE.count - 1) / (count - 1) : 1;
+  const layout = createVolumeLayout({ count, spacing: REFERENCE.spacing * unit, aspect: dataset.aspect ?? 1.6 });
   const sampling = sampleSlices(dataset, count);
   const start = options.start ?? 0;
   const store = createTemporalStore(initialState(start));
@@ -119,13 +134,17 @@ export function createRuntime(
     maxStep: count / 12,
   });
   return {
+    life: options.life ?? null,
     dataset,
     store,
     navigation,
-    textures: new TemporalVolumeTextures(dataset, options.baseUrl),
+    textures: new TemporalVolumeTextures(dataset, options.baseUrl, options.life?.paint),
     layout,
+    unit,
+    front: 0,
+    gaze: { yaw: 0, pitch: 0 },
     sampling,
-    waves: new TemporalWaves({ count }),
+    waves: new TemporalWaves({ count: count * unit }),
     reducedMotion: options.reducedMotion,
     timing: transitionTiming(options.reducedMotion),
     quality: options.quality ?? "high",
@@ -137,6 +156,7 @@ export function createRuntime(
     transition: { progress: 0, start: null, center: null, normal: null, cover: 1, sliceScale: 1, entrySlope: 1 },
     frame: { flare: 0, distort: 0, speed: 0, travel: 0, motion: 0, optics: { ...NO_PASSAGE } },
     pick: () => null,
+    pickPhoto: () => null,
     momentOf: (index) => dominantMoment(sampling, index),
   };
 }

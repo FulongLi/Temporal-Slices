@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { clamp, stepMoment } from "../engine";
+import { gazeBy, settleTurn, turnBy, turnPhoto, turnToSide, visitYear } from "../life/view";
 import type { TemporalRuntime } from "../scene/runtime";
 
 /** How far drag and pinch may lean the view away from its resting pose. */
@@ -23,20 +24,28 @@ const onButton = (event: Event) => event.target instanceof Element && event.targ
  *   double-click    enter it
  *   touch           drag to travel, tap to draw a slice out (the HUD adds
  *                   buttons to enter and leave)
+ *
+ * A person's archive also turns all the way round to its front, where it is
+ * their portrait (on touch, by dragging sideways); and inside a year one can
+ * look around, hold up a photograph and go on to the next year.
  */
 export function useTemporalInput(runtime: TemporalRuntime, element: HTMLElement | null) {
   useEffect(() => {
     if (!element) return;
-    const { store, navigation, orbit, sampling } = runtime;
+    const { store, navigation, orbit, sampling, life } = runtime;
     const browsing = () => {
       const mode = store.getState().mode;
       return mode === "observe" || mode === "focus";
     };
 
+    /** Inside a year, with no photograph held up. */
+    const lookingAround = () => life !== null && store.getState().mode === "inside" && store.getState().photo === null;
+
     const onWheel = (event: WheelEvent) => {
       event.preventDefault();
-      if (!browsing()) return;
       const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? window.innerHeight : 1;
+      if (lookingAround()) return gazeBy(runtime, -(event.deltaY + event.deltaX) * unit * 0.0009, 0);
+      if (!browsing()) return;
       if (event.ctrlKey) {
         // Trackpad pinch arrives as ctrl + wheel.
         orbit.zoom = clamp(orbit.zoom * Math.exp(event.deltaY * unit * 0.01), ORBIT_LIMIT.zoomIn, ORBIT_LIMIT.zoomOut);
@@ -59,6 +68,7 @@ export function useTemporalInput(runtime: TemporalRuntime, element: HTMLElement 
       const s = store.getState();
       const step = (direction: number) => {
         event.preventDefault();
+        if (life && s.mode === "inside") return s.photo === null ? visitYear(runtime, direction) : turnPhoto(runtime, direction);
         if (!browsing()) return;
         if (s.mode === "focus" && s.focus !== null) {
           // Focused: move the extracted slice through time, one layer at a time.
@@ -99,7 +109,8 @@ export function useTemporalInput(runtime: TemporalRuntime, element: HTMLElement 
         case "Escape":
         case "Backspace":
           event.preventDefault();
-          if (s.mode === "observe") {
+          if (s.mode === "observe" && life) turnToSide(runtime);
+          else if (s.mode === "observe") {
             orbit.yaw = 0;
             orbit.pitch = 0;
             orbit.zoom = 1;
@@ -131,6 +142,11 @@ export function useTemporalInput(runtime: TemporalRuntime, element: HTMLElement 
       setPointer(event);
       if (!press || press.id !== event.pointerId) return;
       const moved = Math.hypot(event.clientX - press.x, event.clientY - press.y);
+      if (life && store.getState().mode === "inside") {
+        press.dragging ||= moved > (event.pointerType === "touch" ? TOUCH_SLOP : CLICK_SLOP);
+        if (press.dragging && lookingAround()) gazeBy(runtime, event.movementX * 0.0022, -event.movementY * 0.0018);
+        return;
+      }
       if (event.pointerType === "touch") {
         if (moved > TOUCH_SLOP) press = null;
         return;
@@ -140,7 +156,8 @@ export function useTemporalInput(runtime: TemporalRuntime, element: HTMLElement 
         element.setPointerCapture(event.pointerId);
         element.classList.add("is-dragging");
       }
-      if (press.dragging && browsing()) {
+      if (press.dragging && browsing() && life) turnBy(runtime, -event.movementX * 0.0035, event.movementY * 0.0025);
+      else if (press.dragging && browsing()) {
         orbit.yaw = clamp(orbit.yaw - event.movementX * 0.0035, -ORBIT_LIMIT.yaw, ORBIT_LIMIT.yaw);
         orbit.pitch = clamp(orbit.pitch + event.movementY * 0.0025, -ORBIT_LIMIT.pitchDown, ORBIT_LIMIT.pitchUp);
       }
@@ -150,10 +167,19 @@ export function useTemporalInput(runtime: TemporalRuntime, element: HTMLElement 
       const wasDrag = press.dragging;
       press = null;
       element.classList.remove("is-dragging");
-      if (wasDrag || !browsing()) return;
+      if (wasDrag && life && browsing()) settleTurn(runtime);
+      if (wasDrag) return;
       const s = store.getState();
+      if (life && s.mode === "inside") {
+        // A click holds a photograph up; the next one puts it back.
+        const photo = s.photo === null ? runtime.pickPhoto(runtime.pointer.x, runtime.pointer.y) : null;
+        if (photo !== null) store.dispatch({ type: "photo", index: photo });
+        else if (s.photo !== null) store.dispatch({ type: "escape" });
+        return;
+      }
+      if (!browsing()) return;
       // A finger does not hover, so look up what is under the tap.
-      const index = event.pointerType === "touch" ? runtime.pick(runtime.pointer.x, runtime.pointer.y) : s.hover;
+      const index = event.pointerType === "touch" || life ? runtime.pick(runtime.pointer.x, runtime.pointer.y) : s.hover;
       if (index !== null) focusOn(index);
       else if (s.mode === "focus") store.dispatch({ type: "escape" });
     };
@@ -174,7 +200,7 @@ export function useTemporalInput(runtime: TemporalRuntime, element: HTMLElement 
     };
 
     // Touch: drag to travel.
-    let touch: { y: number; x: number; travelling: boolean } | null = null;
+    let touch: { y: number; x: number; travelling: boolean; turning?: boolean } | null = null;
     const onTouchStart = (event: TouchEvent) => {
       if (event.touches.length !== 1 || onButton(event)) return;
       touch = { x: event.touches[0].clientX, y: event.touches[0].clientY, travelling: false };
@@ -185,12 +211,19 @@ export function useTemporalInput(runtime: TemporalRuntime, element: HTMLElement 
       const dx = touch.x - t.clientX;
       const dy = touch.y - t.clientY;
       if (!touch.travelling && Math.hypot(dx, dy) <= TOUCH_SLOP) return;
-      touch = { x: t.clientX, y: t.clientY, travelling: true };
+      // The first movement decides: sideways turns the block, up and down travels.
+      const turning = life !== null && (touch.turning ?? Math.abs(dx) > Math.abs(dy));
+      touch = { x: t.clientX, y: t.clientY, travelling: true, turning };
+      if (turning) {
+        event.preventDefault();
+        return turnBy(runtime, dx * 0.006, 0);
+      }
       navigation.scroll((Math.abs(dy) > Math.abs(dx) ? dy : dx) * 2.2);
       store.dispatch({ type: "travel" });
       event.preventDefault();
     };
     const onTouchEnd = () => {
+      if (touch?.turning) settleTurn(runtime);
       touch = null;
     };
 

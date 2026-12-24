@@ -7,6 +7,8 @@ import {
   ENTER_GROW,
   fieldPhase,
   FOCUS_GROW,
+  lerp,
+  REFERENCE,
   pickSlice,
   rayHitsSlice,
   slicePose,
@@ -15,6 +17,8 @@ import {
   SWAP_POINT,
   vec3,
 } from "../engine";
+import { GATHER } from "../life/engine/portrait";
+import { PortraitTiles } from "../life/PortraitTiles";
 import { useRuntime } from "../scene/runtime";
 import { createVolumeGeometry } from "./TemporalVolumeGeometry";
 import { applyQuality, createVolumeMaterial, exposureGain, volumeUniforms, WAVE_SLOTS } from "./TemporalVolumeMaterial";
@@ -32,8 +36,8 @@ export function TemporalVolume() {
   const mesh = useRef<Mesh>(null);
   const volume = useMemo(() => createVolumeGeometry(sampling), [sampling]);
   const material = useMemo(
-    () => createVolumeMaterial({ layout, images: textures.array, blank: textures.blank }),
-    [layout, textures],
+    () => createVolumeMaterial({ layout, images: textures.array, blank: textures.blank, embedded: runtime.life !== null }),
+    [layout, textures, runtime.life],
   );
   useEffect(
     () => () => {
@@ -55,6 +59,7 @@ export function TemporalVolume() {
       const { origin: o, direction: d } = raycaster.ray;
       const origin = vec3(o.x, o.y, o.z);
       const dir = vec3(d.x, d.y, d.z);
+      if (runtime.life && runtime.front > 0.1) return runtime.front > 0.9 ? runtime.life.pickPortrait(layout, origin, dir) : null;
       const { index, amount } = runtime.focus.current;
       if (index >= 0 && amount > 0.5) {
         const pose = slicePose(layout, index, amount);
@@ -95,11 +100,23 @@ export function TemporalVolume() {
     u.uTime.value = runtime.clock;
     const devicePx = state.size.height * state.viewport.dpr;
     u.uPixelScale.value = (devicePx * 0.5) / Math.tan((camera.fov * Math.PI) / 360);
+    const gathered = lerp(1, GATHER, runtime.front);
+    u.uSpacing.value = REFERENCE.spacing * gathered;
+    u.uFrontZ.value = layout.frontZ * gathered;
+    if (runtime.life) {
+      // Snapshots average to grey where drawn frames do not, so they are kept
+      // deeper and richer; facing the portrait, the glass steps back.
+      u.uVeil.value = lerp(1, 0.12, runtime.front);
+      u.uMemory.value.set(1.6, 1.85);
+      u.uFilmLight.value.x = SPECTRAL_LOOK.filmGain * lerp(3, 1.6, runtime.front);
+      u.uBlur.value = 2;
+      u.uHighlight.value.set(SPECTRAL_LOOK.highlight * lerp(0.4, 0.12, runtime.front), SPECTRAL_LOOK.sheen * lerp(1, 0.4, runtime.front));
+    }
     u.uCursor.value = nav.position;
     u.uTravel.value = runtime.frame.travel;
     u.uIntro.value = smoothstep(0, 0.75, runtime.intro);
     u.uDim.value = passage ? phase.dim : 0;
-    u.uGain.value = damp(u.uGain.value, exposureGain(textures.meanLuminance()), 3, dt);
+    u.uGain.value = runtime.life ? lerp(0.74, 0.5, runtime.front) : damp(u.uGain.value, exposureGain(textures.meanLuminance()), 3, dt);
 
     runtime.waves.write(waves);
     u.uWaves.value.forEach((v, i) => v.fromArray(waves, i * 4));
@@ -155,5 +172,10 @@ export function TemporalVolume() {
     u.uHover.value.set(h.index, clamp(amount));
   });
 
-  return <mesh ref={mesh} geometry={volume.geometry} material={material} frustumCulled={false} raycast={() => null} />;
+  return (
+    <>
+      {runtime.life && <PortraitTiles life={runtime.life} volume={material} />}
+      <mesh ref={mesh} geometry={volume.geometry} material={material} frustumCulled={false} raycast={() => null} />
+    </>
+  );
 }

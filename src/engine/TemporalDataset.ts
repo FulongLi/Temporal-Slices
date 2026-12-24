@@ -36,8 +36,8 @@ export function normalizeDataset(raw: unknown): TemporalDataset {
     throw new TemporalDatasetError("Moments must span a non-zero stretch of time.");
   }
   const aspect = typeof data.aspect === "number" && data.aspect > 0 ? data.aspect : 1.6;
-  const { slices: _legacy, ...rest } = data;
-  return { ...rest, id: data.id, title: data.title, aspect, timeUnit: data.timeUnit ?? "generic", moments };
+  const { slices, ...rest } = data;
+  return { ...rest, ...(slices === "moments" && { slices }), id: data.id, title: data.title, aspect, timeUnit: data.timeUnit ?? "generic", moments };
 }
 
 /** Format a decimal year as YYYY.MM.DD. */

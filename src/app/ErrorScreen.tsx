@@ -11,16 +11,25 @@ function supportsWebGL2() {
   }
 }
 
+const MESSAGES = {
+  en: {
+    broken: "Something went wrong while opening the archive. Reloading the page may help.",
+    webgl:
+      "This archive is drawn with WebGL 2, which is not available here. Turn on hardware acceleration in your browser's settings, or try another browser or device.",
+  },
+  zh: {
+    broken: "打开时出了点问题，刷新页面也许就好了。",
+    webgl: "这里需要 WebGL 2 才能显示。请在浏览器设置里打开硬件加速，或换一个浏览器、换一台设备试试。",
+  },
+};
+
 /** Shows a readable message instead of an empty page when the archive cannot be drawn. */
 export class ErrorScreen extends Component<{ children: ReactNode }, { message: string | null }> {
   state = { message: null };
 
   static getDerivedStateFromError() {
-    return {
-      message: supportsWebGL2()
-        ? "Something went wrong while opening the archive. Reloading the page may help."
-        : "This archive is drawn with WebGL 2, which is not available here. Turn on hardware acceleration in your browser's settings, or try another browser or device.",
-    };
+    const problem = supportsWebGL2() ? "broken" : "webgl";
+    return { message: MESSAGES[document.documentElement.lang.startsWith("zh") ? "zh" : "en"][problem] };
   }
 
   render() {

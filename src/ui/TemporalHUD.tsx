@@ -6,7 +6,7 @@ import { useRuntime, useTemporalState } from "../scene/runtime";
 const TRAVEL_LINGER = 1.4;
 
 /** Whether the observer is using touch: a guess from the device, corrected by each press. */
-function useTouch() {
+export function useTouch() {
   const [touch, setTouch] = useState(() => window.matchMedia?.("(hover: none) and (pointer: coarse)").matches ?? false);
   useEffect(() => {
     const onPress = (event: PointerEvent) => {
@@ -159,7 +159,7 @@ export function TemporalHUD() {
 }
 
 /** A brief title card while the volume assembles. */
-export function TemporalIntro() {
+export function TemporalIntro({ line = "Time is not a timeline. Time is a space." }: { line?: string }) {
   const [gone, setGone] = useState(false);
   useEffect(() => {
     const timer = window.setTimeout(() => setGone(true), 1600);
@@ -168,7 +168,7 @@ export function TemporalIntro() {
   return (
     <div className={`intro ${gone ? "is-gone" : ""}`} aria-hidden="true">
       <span className="intro-title">Temporal Slices</span>
-      <span className="intro-line">Time is not a timeline. Time is a space.</span>
+      <span className="intro-line">{line}</span>
     </div>
   );
 }

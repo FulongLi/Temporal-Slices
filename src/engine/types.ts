@@ -43,5 +43,11 @@ export interface TemporalDataset {
   timeUnit?: TemporalTimeUnit;
   /** Width / height of moment imagery, and of every slice. Defaults to 1.6. */
   aspect?: number;
+  /**
+   * How moments become slices. "interpolated" (the default) builds hundreds
+   * that crossfade from one moment to the next; "moments" gives every moment
+   * exactly one slice, for archives with many of them.
+   */
+  slices?: "interpolated" | "moments";
   moments: TemporalMomentData[];
 }

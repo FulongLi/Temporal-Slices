@@ -18,6 +18,8 @@ export interface TemporalState {
   focus: number | null;
   /** Slice under the pointer. */
   hover: number | null;
+  /** Picture held up inside a moment, for moments made of many. */
+  photo: number | null;
   /** Slice nearest the observer. */
   present: number;
   /** Has the user moved yet? Drives the first-run hint. */
@@ -29,6 +31,10 @@ export type TemporalEvent =
   | { type: "select"; index: number }
   | { type: "enter"; index?: number }
   | { type: "escape" }
+  /** Inside: hold up a picture. */
+  | { type: "photo"; index: number }
+  /** Inside: go straight to another moment. */
+  | { type: "visit"; index: number }
   | { type: "travel" }
   | { type: "present"; index: number }
   | { type: "entered" }
@@ -38,6 +44,7 @@ export const initialState = (present = 0): TemporalState => ({
   mode: "observe",
   focus: null,
   hover: null,
+  photo: null,
   present,
   interacted: false,
 });
@@ -59,7 +66,12 @@ export function reduce(state: TemporalState, event: TemporalEvent): TemporalStat
       const index = event.index ?? state.focus ?? state.hover ?? state.present;
       return { ...state, mode: "entering", focus: index, hover: null, interacted: true };
     }
+    case "photo":
+      return state.mode !== "inside" || state.photo === event.index ? state : { ...state, photo: event.index };
+    case "visit":
+      return state.mode !== "inside" || state.focus === event.index ? state : { ...state, focus: event.index, photo: null };
     case "escape":
+      if (state.photo !== null) return { ...state, photo: null };
       if (state.mode === "entering" || state.mode === "inside") return { ...state, mode: "exiting" };
       if (state.mode === "focus") return { ...state, mode: "observe", focus: null };
       return state;

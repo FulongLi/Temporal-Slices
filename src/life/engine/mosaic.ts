@@ -108,86 +108,76 @@ export function cutCells(picture: Picture, target: number, root = 16, smallest =
   return cells.filter(visible).map(({ x, y, size, color }) => ({ x, y, size, color }));
 }
 
-/** One square in the archive: a photograph of one year, and the cell of the portrait it fills. */
+/** The photographs embedded in the block: first those that form the portrait, then loose ones around it. */
 export interface Tiles {
   count: number;
-  years: number;
-  perYear: number;
+  /** How many of them form the portrait. */
+  portrait: number;
   year: Uint16Array;
-  /** Place within its year's slice, 0..perYear-1. */
-  slot: Uint16Array;
   photo: Uint32Array;
-  /** Place within its year's photographs, or -1 for a repeat that only fills the slice. */
-  order: Int16Array;
-  /** x, y, size in fractions of the portrait's height; size 0 for dust around it. */
+  /** x, y, size in fractions of the portrait's height. */
   cell: Float32Array;
   /** Colour the cell wants, sRGB 0..1. */
   target: Float32Array;
-  /** Two stable random values. */
-  seed: Float32Array;
 }
 
 /**
- * Give every tile of every year a cell. Each year gets an even share, and
- * within a year the photograph closest in colour wins the cell. Tiles left
- * over stand behind others on the same line of sight, or drift as dust.
+ * Give every cell of the portrait to one photograph. Years with photographs
+ * take turns, so each holds an even, scattered share; within its year the
+ * photograph closest in colour is chosen, favouring those used least.
+ * `loose` more drift outside the portrait, across a slice `width` wide.
  */
 export function assignTiles(
   cells: Cell[],
   years: number[][],
   average: ArrayLike<number>[],
-  perYear: number,
+  loose = 0,
+  width = 1.5,
   random = seeded(7),
-  dustShare = 0.05,
 ): Tiles {
-  const n = years.length;
-  const count = n * perYear;
+  const filled = years.map((_, year) => year).filter((year) => years[year].length);
+  const portrait = filled.length ? cells.length : 0;
+  const count = filled.length ? portrait + loose : 0;
   const tiles: Tiles = {
     count,
-    years: n,
-    perYear,
+    portrait,
     year: new Uint16Array(count),
-    slot: new Uint16Array(count),
     photo: new Uint32Array(count),
-    order: new Int16Array(count),
     cell: new Float32Array(count * 3),
     target: new Float32Array(count * 3),
-    seed: Float32Array.from({ length: count * 2 }, () => random()),
   };
-  const free: number[][] = years.map((photos, year) => {
-    const slots = shuffle(Array.from({ length: perYear }, (_, k) => k), random);
-    return slots.map((slot, k) => {
-      const i = year * perYear + k;
-      tiles.year[i] = year;
-      tiles.slot[i] = slot;
-      tiles.photo[i] = photos.length ? photos[k % photos.length] : 0;
-      tiles.order[i] = k < photos.length ? k : -1;
-      return i;
-    });
-  });
-  const place = (i: number, cell: Cell) => {
-    tiles.cell.set([cell.x, cell.y, cell.size], i * 3);
-    tiles.target.set(cell.color, i * 3);
-  };
-  const filled = free.map((_, year) => year).filter((year) => years[year].length);
+  const used = years.map((photos) => photos.map(() => 0));
   let turn: number[] = [];
-  for (const cell of shuffle([...cells], random)) {
-    if (!turn.length) turn = shuffle(filled.filter((year) => free[year].length), random);
-    const year = turn.pop();
-    if (year === undefined) break;
-    const bag = free[year];
-    let best = 0;
-    let score = Infinity;
-    for (let k = 0; k < bag.length; k++) {
-      const [r, g, b] = Array.from(average[tiles.photo[bag[k]]]);
-      const s = Math.abs(r / 255 - cell.color[0]) + Math.abs(g / 255 - cell.color[1]) + Math.abs(b / 255 - cell.color[2]);
-      if (s < score) [best, score] = [k, s];
-    }
-    place(bag.splice(best, 1)[0], cell);
-  }
-  for (const i of free.flat()) {
-    if (years[tiles.year[i]].length && cells.length && random() > dustShare) place(i, cells[Math.floor(random() * cells.length)]);
-    else tiles.target.set([0.3, 0.34, 0.42], i * 3);
+  const next = () => {
+    if (!turn.length) turn = shuffle([...filled], random);
+    return turn.pop()!;
+  };
+  shuffle([...cells], random)
+    .slice(0, portrait)
+    .forEach((cell, i) => {
+      const year = next();
+      let best = 0;
+      let score = Infinity;
+      years[year].forEach((photo, k) => {
+        const [r, g, b] = [average[photo][0], average[photo][1], average[photo][2]];
+        const off = Math.abs(r / 255 - cell.color[0]) + Math.abs(g / 255 - cell.color[1]) + Math.abs(b / 255 - cell.color[2]);
+        const s = off + used[year][k] * 0.25;
+        if (s < score) [best, score] = [k, s];
+      });
+      used[year][best]++;
+      tiles.year[i] = year;
+      tiles.photo[i] = years[year][best];
+      tiles.cell.set([cell.x, cell.y, cell.size], i * 3);
+      tiles.target.set(cell.color, i * 3);
+    });
+  for (let i = portrait; i < count; i++) {
+    const year = next();
+    const photo = years[year][Math.floor(random() * years[year].length)];
+    const side = random() < 0.5 ? -1 : 1;
+    tiles.year[i] = year;
+    tiles.photo[i] = photo;
+    tiles.cell.set([side * (0.26 + Math.max(0, width / 2 - 0.29) * random() ** 1.3), (random() - 0.5) * 0.96, 0.012 + random() ** 3 * 0.03], i * 3);
+    tiles.target.set([average[photo][0] / 255, average[photo][1] / 255, average[photo][2] / 255], i * 3);
   }
   return tiles;
 }
