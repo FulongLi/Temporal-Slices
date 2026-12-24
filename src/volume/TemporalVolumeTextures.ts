@@ -34,6 +34,9 @@ const MAX_LAYER_SETS = 2;
 /** Background colour unloaded layers start with (matches the scene). */
 const EMPTY = [3, 4, 6, 255];
 
+/** Draws a moment that is not a single image file. */
+export type MomentPainter = (moment: number, width: number, height: number) => Promise<HTMLCanvasElement>;
+
 type HighState = "none" | "loading" | "ready";
 
 /** Long edge of the shared array: smaller when there are many moments. */
@@ -81,6 +84,7 @@ export class TemporalVolumeTextures {
   constructor(
     private dataset: TemporalDataset,
     private baseUrl: string,
+    private painter?: MomentPainter,
     private anisotropy = 4,
   ) {
     const n = dataset.moments.length;
@@ -168,6 +172,24 @@ export class TemporalVolumeTextures {
     return canvas;
   }
 
+  /** One moment as a canvas, or null when there is nothing to show. */
+  private async picture(index: number, width: number, height: number, flip = false) {
+    if (this.painter) {
+      const painted = await this.painter(index, width, height);
+      if (!flip) return painted;
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+      ctx.translate(0, height);
+      ctx.scale(1, -1);
+      ctx.drawImage(painted, 0, 0);
+      return canvas;
+    }
+    const source = this.dataset.moments[index].image;
+    return source ? this.rasterise(source, width, height, flip) : null;
+  }
+
   private canvasTexture(canvas: HTMLCanvasElement) {
     const texture = new CanvasTexture(canvas);
     texture.colorSpace = SRGBColorSpace;
@@ -219,11 +241,9 @@ export class TemporalVolumeTextures {
 
   /** Draw one moment into its array layer. */
   private async fillLayer(index: number) {
-    const source = this.dataset.moments[index].image;
-    if (!source) return;
     try {
-      const canvas = await this.rasterise(source, this.width, this.height, true);
-      if (this.disposed) return;
+      const canvas = await this.picture(index, this.width, this.height, true);
+      if (!canvas || this.disposed) return;
       const pixels = canvas.getContext("2d")!.getImageData(0, 0, this.width, this.height).data;
       (this.array.image.data as Uint8Array).set(pixels, index * this.width * this.height * 4);
       this.array.addLayerUpdate(index);
@@ -278,14 +298,12 @@ export class TemporalVolumeTextures {
   }
 
   private async loadHigh(index: number) {
-    const source = this.dataset.moments[index].image;
-    if (!source) return;
     this.loadingHigh = true;
     this.highState[index] = "loading";
     try {
       const { width, height } = this.sizeFor(HIGH_EDGE);
-      const canvas = await this.rasterise(source, width, height);
-      if (this.disposed) return;
+      const canvas = await this.picture(index, width, height);
+      if (!canvas || this.disposed) return;
       this.high[index] = this.canvasTexture(canvas);
       this.highState[index] = "ready";
       // Its place in the volume may have stayed dark while the network was down.

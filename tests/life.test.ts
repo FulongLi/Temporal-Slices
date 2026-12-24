@@ -1,7 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { arrange, createBuffers, EYE, pickTile, slicePlace, type LifePose } from "../src/life/engine/layout";
+import {
+  createVolumeLayout,
+  DEFAULT_VOLUME,
+  initialState,
+  normalizeDataset,
+  reduce,
+  sampleSlices,
+  sliceLabel,
+  stepMoment,
+  type TemporalEvent,
+  vec3,
+} from "../src/engine";
 import { assignTiles, cutCells, type Picture } from "../src/life/engine/mosaic";
-import { reduceLife, type LifeState } from "../src/life/engine/state";
+import { GATHER, pickPortrait, portraitView } from "../src/life/engine/portrait";
+import { arrangeRing, createRingBuffers, ECHOES, pickInRing, type RingPose } from "../src/life/engine/ring";
+import { createRuntime } from "../src/scene/runtime";
+import { settleTurn, turnBy, turnPhoto, turnToFront, turnToSide, visitYear } from "../src/life/view";
 
 /** A bright, detailed disc on black. */
 function disc(width = 128, height = 160): Picture {
@@ -19,117 +33,191 @@ function disc(width = 128, height = 160): Picture {
 const years = Array.from({ length: 5 }, (_, y) => (y === 3 ? [] : Array.from({ length: 10 }, (_, k) => y * 10 + k)));
 const average = Array.from({ length: 50 }, (_, i) => [i * 5, i * 5, i * 5]);
 const cells = cutCells(disc(), 60);
-const tiles = assignTiles(cells, years, average, 24);
-const pose = (over: Partial<LifePose> = {}): LifePose => ({
-  aspect: 1.6,
-  clock: 0,
-  intro: 1,
-  time: 0,
-  open: 0,
-  select: 0,
-  cursor: 2,
-  yaw: 0,
-  pitch: 0,
-  look: 0,
-  lookUp: 0,
-  openAge: 2,
-  photo: 0,
-  hoverPhoto: -1,
-  light: new Float32Array(5),
-  still: true,
-  ...over,
+const tiles = assignTiles(cells, years, average, 20, 1.33);
+
+const dataset = normalizeDataset({
+  id: "life",
+  title: "life",
+  aspect: 4 / 3,
+  slices: "moments",
+  moments: Array.from({ length: 81 }, (_, age) => ({ id: `${age}`, time: age, timeLabel: `${age} 岁` })),
 });
-const at = (over: Partial<LifePose>) => {
-  const out = createBuffers(tiles.count);
-  arrange(tiles, pose(over), out);
-  return out;
-};
+
+describe("a slice for every year", () => {
+  const runtime = createRuntime(dataset, { reducedMotion: false, baseUrl: "/", count: 512 });
+
+  it("fills the same block with one slice per moment", () => {
+    expect(runtime.layout.count).toBe(81);
+    const reference = createVolumeLayout({ aspect: 4 / 3 });
+    expect(runtime.layout.depth).toBeCloseTo(reference.depth, 6);
+    expect(runtime.unit).toBeCloseTo(511 / 80, 6);
+  });
+
+  it("shows each moment alone, in order, and steps one year at a time", () => {
+    const sampling = sampleSlices(dataset, 81);
+    for (const i of [0, 1, 40, 79, 80]) {
+      expect(runtime.momentOf(i)).toBe(i);
+      expect(sampling.blend[i] === 0 || sampling.blend[i] === 1 || sampling.a[i] === sampling.b[i]).toBe(true);
+      expect(sliceLabel(dataset, sampling, i)).toBe(`${i} 岁`);
+    }
+    expect(stepMoment(sampling, 40, 1)).toBe(41);
+    expect(stepMoment(sampling, 40, -1)).toBe(39);
+  });
+});
 
 describe("the portrait", () => {
   it("spends cells on detail, keeps to the budget and leaves darkness out", () => {
     expect(cells.length).toBeLessThanOrEqual(60);
     expect(cells.length).toBeGreaterThan(30);
-    const side = (left: boolean) => cells.filter((c) => c.x < 0 === left).length;
-    expect(side(true)).toBeGreaterThanOrEqual(side(false));
     const smallest = (left: boolean) => cutCells(disc(), 400).filter((c) => c.x < 0 === left).length;
     expect(smallest(true)).toBeGreaterThan(smallest(false) * 1.3);
     for (const c of cells) expect(Math.hypot(c.x, c.y)).toBeLessThan(0.45);
   });
 
-  it("gives every cell to a photograph, shared evenly among years that have any", () => {
+  it("gives every cell to one photograph, shared evenly among years that have any", () => {
+    expect(tiles.portrait).toBe(cells.length);
+    expect(tiles.count).toBe(cells.length + 20);
     const covered = new Set<string>();
     const perYear = [0, 0, 0, 0, 0];
-    for (let i = 0; i < tiles.count; i++) {
-      if (tiles.cell[i * 3 + 2] === 0) continue;
+    for (let i = 0; i < tiles.portrait; i++) {
       covered.add(`${tiles.cell[i * 3].toFixed(4)},${tiles.cell[i * 3 + 1].toFixed(4)}`);
       perYear[tiles.year[i]]++;
+      expect(years[tiles.year[i]]).toContain(tiles.photo[i]);
     }
     expect(covered.size).toBe(cells.length);
     expect(perYear[3]).toBe(0);
     for (const y of [0, 1, 2, 4]) expect(perYear[y]).toBeGreaterThan(8);
   });
 
-  it("shows each of a year's photographs once and marks the rest as repeats", () => {
-    const orders = Array.from(tiles.order.slice(0, 24)).filter((o) => o >= 0);
-    expect(orders.sort((a, b) => a - b)).toEqual(Array.from({ length: 10 }, (_, k) => k));
+  it("does without photographs when there are none", () => {
+    expect(assignTiles(cells, [[], []], [], 20).count).toBe(0);
   });
 
-  it("lines every layer up from the front, whatever its depth", () => {
-    const out = at({});
-    for (let i = 0; i < tiles.count; i++) {
-      if (tiles.cell[i * 3 + 2] === 0) continue;
-      const s = EYE / (EYE - out.place[i * 4 + 2]);
-      expect((out.place[i * 4] * s) / (tiles.cell[i * 3] * 11.4)).toBeCloseTo(1, 3);
+  it("fits the view and every slice, wide or tall", () => {
+    const layout = createVolumeLayout({ count: 81, spacing: (0.032 * 511) / 80, aspect: 4 / 3 });
+    const half = (layout.depth * GATHER) / 2;
+    for (const aspect of [16 / 9, 1, 390 / 844]) {
+      const { eye, height } = portraitView(layout, 34, aspect);
+      const seen = 2 * Math.tan((34 * Math.PI) / 360) * eye;
+      expect(height).toBeLessThanOrEqual(seen);
+      expect(height * 0.8).toBeLessThanOrEqual(seen * aspect + 1e-6);
+      // On the farthest slice, lines of sight have spread the most.
+      expect((height * (eye + half)) / eye).toBeLessThanOrEqual(layout.sliceHeight);
     }
+  });
+
+  it("finds the year of the photograph pointed at", () => {
+    const i = 7;
+    const height = 4;
+    const [x, y] = [tiles.cell[i * 3] * height, tiles.cell[i * 3 + 1] * height];
+    expect(pickPortrait(tiles, height, vec3(0, 0, 9), vec3(x / 9, y / 9, -1))).toBe(tiles.year[i]);
+    expect(pickPortrait(tiles, height, vec3(0, 0, 9), vec3(5, 0, -1))).toBeNull();
   });
 });
 
-describe("the timeline and an opened year", () => {
-  it("turns the present slice to the observer and mirrors its neighbours", () => {
-    expect(slicePlace(0, 1.6)).toMatchObject({ x: 0, yaw: -0 });
-    const [l, r] = [slicePlace(-3, 1.6), slicePlace(3, 1.6)];
-    expect(l.x).toBeCloseTo(-r.x);
-    expect(l.yaw).toBeCloseTo(-r.yaw);
-    expect(slicePlace(9, 1.6).x).toBeGreaterThan(r.x);
+describe("inside a year", () => {
+  const COUNT = 48;
+  const pose = (over: Partial<RingPose> = {}): RingPose => ({
+    open: 1,
+    shown: 1,
+    select: 0,
+    photo: -1,
+    hover: -1,
+    look: { yaw: 0, pitch: 0 },
+    clock: 0,
+    aspect: 1.6,
+    fov: 34,
+    rest: 2.95,
+    slice: { z: -2.06, width: 2.4, height: 1.8, cols: 8, rows: 6 },
+    ...over,
   });
+  const at = (over: Partial<RingPose> = {}) => {
+    const out = createRingBuffers(COUNT + ECHOES);
+    arrangeRing(COUNT, pose(over), out);
+    return out;
+  };
 
-  it("points at the present slice from the middle of the view", () => {
-    const out = at({ time: 1 });
-    const hit = pickTile(out, tiles.count, 0.02, 0.15, 1.6);
-    expect(tiles.year[hit]).toBe(2);
-  });
-
-  it("surrounds the observer with the opened year and clears the others", () => {
-    const out = at({ time: 1, open: 1 });
-    for (let i = 0; i < tiles.count; i++) {
-      if (tiles.year[i] !== 2) expect(out.look[i * 2]).toBeCloseTo(0, 5);
-      else if (tiles.order[i] >= 0) {
-        const [x, y, z] = [out.place[i * 4], out.place[i * 4 + 1], out.place[i * 4 + 2] - EYE];
-        expect(Math.hypot(x, y, z)).toBeGreaterThan(10);
-        expect(Math.hypot(x, y, z)).toBeLessThan(14);
-      }
+  it("begins as the slice just passed through", () => {
+    const out = at({ open: 0 });
+    for (const [i, x, y] of [[0, -1.05, 0.75], [47, 1.05, -0.75]]) {
+      expect(out.place[i * 4]).toBeCloseTo(x);
+      expect(out.place[i * 4 + 1]).toBeCloseTo(y);
+      expect(out.place[i * 4 + 2]).toBeCloseTo(-2.06);
+      expect(out.place[i * 4 + 3]).toBeCloseTo(0.3);
     }
+  });
+
+  it("surrounds the observer with every photograph", () => {
+    const out = at();
+    for (let i = 0; i < COUNT; i++) {
+      const [x, y, z] = out.place.subarray(i * 4, i * 4 + 3);
+      const away = Math.hypot(x, y, z + 2.95);
+      expect(away).toBeGreaterThan(11);
+      expect(away).toBeLessThan(15);
+    }
+  });
+
+  it("holds a chosen photograph up in front of the others", () => {
+    const out = at({ photo: 5, select: 1 });
+    expect(pickInRing(COUNT, out, -2.95, out.place[20] / 6.4, 0)).toBe(5);
+    expect(out.look[5 * 4 + 2]).toBeCloseTo(1);
+    expect(out.look[6 * 4 + 2]).toBeLessThan(0.2);
+  });
+
+  it("points at what is seen, wherever the observer looks", () => {
+    const out = at({ look: { yaw: 0.5, pitch: 0.1 } });
+    const [x, y, z] = out.place.subarray(80, 83);
+    expect(pickInRing(COUNT, out, -2.95, x / (-2.95 - z), y / (-2.95 - z))).not.toBeNull();
+    expect(pickInRing(COUNT, out, -2.95, 0, 3)).toBeNull();
   });
 });
 
-describe("moving between them", () => {
-  const photos = years.map((y) => y.length);
-  const run = (state: LifeState, ...events: Parameters<typeof reduceLife>[1][]) => events.reduce((s, e) => reduceLife(s, e, photos), state);
-  const start: LifeState = { mode: "portrait", age: 2, photo: 0, hover: null };
+describe("moving through a life", () => {
+  const pack = { years: Array.from({ length: 81 }, () => [1, 2, 3]) };
+  const life = { pack } as unknown as NonNullable<Parameters<typeof createRuntime>[1]["life"]>;
+  const make = () => createRuntime(dataset, { reducedMotion: false, baseUrl: "/", life });
+  const run = (...events: TemporalEvent[]) => events.reduce(reduce, initialState());
 
   it("goes in step by step and back out the same way", () => {
-    const inside = run(start, { type: "enter" }, { type: "open", age: 1 }, { type: "photo", photo: 4 });
-    expect(inside).toMatchObject({ mode: "photo", age: 1, photo: 4 });
-    expect(run(inside, { type: "back" }).mode).toBe("year");
-    expect(run(inside, { type: "back" }, { type: "back" }).mode).toBe("timeline");
-    expect(run(inside, { type: "back" }, { type: "back" }, { type: "back" }, { type: "back" }).mode).toBe("portrait");
+    const holding = run({ type: "select", index: 40 }, { type: "enter" }, { type: "entered" }, { type: "photo", index: 2 });
+    expect(holding).toMatchObject({ mode: "inside", focus: 40, photo: 2 });
+    const back = reduce(holding, { type: "escape" });
+    expect(back).toMatchObject({ mode: "inside", photo: null });
+    expect(reduce(back, { type: "escape" }).mode).toBe("exiting");
+    expect([{ type: "escape" }, { type: "exited" }, { type: "escape" }].reduce((s, e) => reduce(s, e as TemporalEvent), back).mode).toBe("observe");
   });
 
-  it("wraps through a year's photographs and cannot open an empty year", () => {
-    const open = run(start, { type: "enter" }, { type: "open" });
-    expect(run(open, { type: "photo", photo: -1 }).photo).toBe(9);
-    expect(run(start, { type: "enter" }, { type: "open", age: 3 }).mode).toBe("timeline");
-    expect(run(open, { type: "age", age: 3 })).toMatchObject({ mode: "timeline", age: 3 });
-    expect(run(open, { type: "age", age: 99 })).toMatchObject({ mode: "year", age: 4 });
+  it("holds photographs only inside", () => {
+    expect(run({ type: "select", index: 3 }, { type: "photo", index: 1 }).photo).toBeNull();
+    expect(run({ type: "visit", index: 3 }).focus).toBeNull();
+  });
+
+  it("wraps through photographs, and stops at the first and last year", () => {
+    const runtime = make();
+    const s = runtime.store;
+    for (const e of [{ type: "select", index: 79 }, { type: "enter" }, { type: "entered" }, { type: "photo", index: 0 }] as TemporalEvent[]) s.dispatch(e);
+    turnPhoto(runtime, -1);
+    expect(s.getState().photo).toBe(2);
+    visitYear(runtime, 1);
+    expect(s.getState()).toMatchObject({ focus: 80, photo: null });
+    visitYear(runtime, 1);
+    expect(s.getState().focus).toBe(80);
+    expect(runtime.navigation.present).toBe(80);
+  });
+
+  it("turns to the portrait, settles there when let go nearby, and turns back", () => {
+    const runtime = make();
+    const yaw = () => DEFAULT_VOLUME.view.yaw + runtime.orbit.yaw;
+    turnToFront(runtime);
+    expect(yaw()).toBeCloseTo(0);
+    turnToSide(runtime);
+    turnBy(runtime, -0.45, 0);
+    settleTurn(runtime);
+    expect(yaw()).toBeCloseTo(0);
+    turnBy(runtime, 0.6, 0);
+    settleTurn(runtime);
+    expect(yaw()).toBeCloseTo(0.6);
+    turnBy(runtime, -99, -99);
+    expect(yaw()).toBeCloseTo(-0.75);
   });
 });

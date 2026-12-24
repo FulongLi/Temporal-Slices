@@ -1,244 +1,155 @@
-.life {
-  --serif: "Songti SC", "Noto Serif SC", "Source Han Serif SC", STSong, SimSun, serif;
-  --cjk: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
-  position: fixed;
-  inset: 0;
-  overflow: hidden;
-  touch-action: none;
-  user-select: none;
-  -webkit-user-select: none;
-  color: #eef2f8;
-  font-family: var(--cjk);
-}
-
-.life-canvas {
-  position: absolute !important;
-  inset: 0;
-}
-
+/* A person's archive: the same quiet HUD, in Chinese, with buttons throughout. */
 .life-hud {
-  position: absolute;
-  inset: 0;
+  --cjk: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+  --serif: "Songti SC", "Noto Serif SC", "Source Han Serif SC", STSong, SimSun, serif;
   isolation: isolate;
-  pointer-events: none;
-  font-size: 14px;
+  font-family: var(--cjk);
+  font-size: 13px;
   line-height: 1.7;
-  text-shadow: 0 1px 12px #030407;
+  letter-spacing: 0.04em;
+  text-shadow: 0 1px 12px var(--bg);
 }
 
-.life-hud h1,
-.life-hud h2,
-.life-hud p {
-  margin: 0;
-}
-
-.life-hud h1,
-.life-hud h2 {
-  font-family: var(--serif);
-  font-weight: 500;
-}
-
-.life-hud p {
-  color: rgba(222, 231, 245, 0.72);
-}
-
-.life-hud header {
-  position: absolute;
+.life-hud .hud-archive {
   top: calc(var(--gutter) + env(safe-area-inset-top));
-  left: var(--gutter);
-  transition: opacity 0.8s ease;
+  gap: 2px;
+  opacity: 0.85;
 }
 
-.life-hud header h1 {
+.life-hud .hud-archive h1 {
+  margin: 0;
+  font-family: var(--serif);
   font-size: 22px;
+  font-weight: 500;
   line-height: 1.4;
 }
 
-.life-hud header span {
-  display: block;
-  font-size: 13px;
-  color: rgba(222, 231, 245, 0.5);
+.life-hud .hud-archive p {
+  margin: 0;
+  color: var(--ink-dim);
 }
 
-.life-hud.is-timeline header :is(span, a),
-.life-hud.is-year header,
-.life-hud.is-photo header {
+.life-hud .hud-archive span {
+  display: block;
+}
+
+.life-hud .hud-archive a {
+  color: inherit;
+  text-underline-offset: 3px;
+  pointer-events: auto;
+}
+
+.life-hud .hud-moment {
+  bottom: calc(var(--gutter) + env(safe-area-inset-bottom));
+  gap: 6px;
+}
+
+.life-hud.is-examining .hud-moment,
+.life-hud.is-travelling .hud-moment {
+  opacity: 1;
+}
+
+.life-hud .hud-date {
+  font-family: var(--serif);
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+.life-detail,
+.life-hint {
+  color: rgba(214, 226, 244, 0.72);
+}
+
+.life-hint {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--gutter) + env(safe-area-inset-bottom) + 10px);
+  transform: translateX(-50%);
+  margin: 0;
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity 0.8s ease;
+}
+
+.life-hint.is-visible {
+  opacity: 1;
+}
+
+.life-hud .hud-actions button {
+  letter-spacing: 0.08em;
+  font-size: 13px;
+  text-transform: none;
+  cursor: pointer;
+  transition:
+    background 0.2s ease,
+    border-color 0.2s ease;
+}
+
+.life-hud .hud-actions button.is-main {
+  border-color: rgba(190, 215, 250, 0.6);
+}
+
+.life-hud .hud-actions button:hover:enabled {
+  background: rgba(60, 86, 124, 0.5);
+}
+
+.life-hud .hud-actions button:focus-visible,
+.life-hud a:focus-visible {
+  outline: 2px solid var(--glow);
+  outline-offset: 3px;
+}
+
+.life-hud .hud-actions button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* Among photographs, words need a ground of their own. */
+.life-hud::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  z-index: -1;
+  height: 210px;
+  background: linear-gradient(transparent, rgba(2, 3, 5, 0.88) 72%);
+  opacity: 0;
+  transition: opacity 0.9s ease;
+}
+
+.life-hud.mode-inside::after {
+  opacity: 1;
+}
+
+.life-hud.mode-inside .hud-archive,
+.life-hud.mode-entering .hud-archive {
   opacity: 0;
   visibility: hidden;
 }
 
-.life-hud header a {
-  font-size: 13px;
-  color: rgba(222, 231, 245, 0.6);
-  pointer-events: auto;
-}
-
-.life-hud button {
-  min-height: 44px;
-  padding: 0 22px;
-  border: 1px solid rgba(214, 228, 250, 0.32);
-  border-radius: 22px;
-  background: rgba(8, 11, 18, 0.62);
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-  pointer-events: auto;
-  touch-action: manipulation;
-  transition:
-    background 0.25s ease,
-    border-color 0.25s ease;
-}
-
-.life-hud button:hover:not(:disabled) {
-  background: rgba(70, 98, 148, 0.5);
-  border-color: rgba(214, 228, 250, 0.7);
-}
-
-.life-hud button:focus-visible,
-.life-hud input:focus-visible {
-  outline: 2px solid #9fcbff;
-  outline-offset: 3px;
-}
-
-.life-hud button:disabled {
-  opacity: 0.35;
-  cursor: default;
-}
-
-.life-hud .life-back {
-  position: absolute;
-  top: calc(var(--gutter) + env(safe-area-inset-top));
-  right: var(--gutter);
-}
-
-.life-hud footer {
-  position: absolute;
-  left: 50%;
-  bottom: calc(var(--gutter) * 0.8 + env(safe-area-inset-bottom));
-  transform: translateX(-50%);
-  display: grid;
-  justify-items: center;
-  gap: 10px;
-  width: min(620px, calc(100vw - 2 * var(--gutter)));
-  text-align: center;
-  animation: life-in 0.8s 0.5s ease both;
-}
-
-.life-hud footer h2 {
-  font-size: clamp(30px, 4vw, 44px);
-  line-height: 1.1;
-  font-variant-numeric: tabular-nums;
-}
-
-.life-hud .life-row {
-  grid-template-columns: 1fr auto 1fr;
-  align-items: center;
-}
-
-.life-row > :first-child {
-  justify-self: end;
-}
-
-.life-row > :last-child {
-  justify-self: start;
-}
-
-.life-row > div {
-  min-width: 130px;
-}
-
-.life-hud label {
-  display: grid;
-  grid-template-columns: auto 1fr auto;
-  align-items: center;
-  gap: 14px;
-  width: 100%;
-  color: rgba(222, 231, 245, 0.55);
-  font-size: 13px;
-  pointer-events: auto;
-}
-
-.life-hud input {
-  width: 100%;
-  height: 32px;
-  margin: 0;
-  accent-color: #9fc4ff;
-  cursor: pointer;
-  touch-action: none;
-}
-
-.life-hud aside {
-  position: absolute;
-  left: 68%;
-  top: 50%;
-  width: min(300px, 28vw);
-  transform: translateY(-50%);
-  display: grid;
-  gap: 12px;
-  animation: life-in 0.7s 0.5s ease both;
-}
-
-.life-hud aside h2 {
-  font-size: 34px;
-  line-height: 1.15;
-}
-
-.life-hud aside div {
-  display: flex;
-  gap: 10px;
-  margin-top: 8px;
-}
-
-.life-status {
-  position: fixed;
-  inset: 0;
-  display: grid;
-  place-content: center;
-  color: rgba(222, 231, 245, 0.7);
-  font: 15px/1.7 "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
-}
-
-@keyframes life-in {
-  from {
-    opacity: 0;
+@media (max-width: 820px) {
+  .life-hud::after {
+    height: 260px;
   }
-}
 
-@media (max-aspect-ratio: 1/1) {
-  .life-hud aside {
+  .life-hud .hud-actions {
     left: var(--gutter);
-    right: var(--gutter);
-    top: auto;
-    bottom: calc(var(--gutter) + env(safe-area-inset-bottom));
-    width: auto;
+    justify-content: flex-end;
+  }
+
+  .life-hud .hud-actions button {
+    padding: 0 14px;
+  }
+
+  .life-hud .hud-moment {
+    bottom: calc(var(--gutter) + env(safe-area-inset-bottom) + 92px);
+    max-width: calc(100vw - 2 * var(--gutter));
+  }
+
+  .life-hint {
+    left: var(--gutter);
+    bottom: calc(var(--gutter) + env(safe-area-inset-bottom) + 56px);
     transform: none;
-    justify-items: center;
-    text-align: center;
-  }
-  .life-hud button {
-    padding: 0 16px;
-  }
-  .life-row > div {
-    min-width: 96px;
-  }
-}
-
-/* A veil behind the controls while photographs fill the view. */
-.life-hud.is-year::after {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  inset: auto 0 0;
-  height: 210px;
-  background: linear-gradient(transparent, rgba(3, 4, 7, 0.9) 70%);
-}
-
-/* Short, wide screens: the timeline's controls share one line. */
-@media (max-height: 480px) {
-  .life-hud footer p {
-    display: none;
-  }
-  .life-hud footer {
-    gap: 4px;
+    max-width: calc(100vw - 2 * var(--gutter));
+    white-space: normal;
   }
 }

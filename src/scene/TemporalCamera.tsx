@@ -16,11 +16,13 @@ import {
   Spring,
   startRatio,
   SWAP_POINT,
+  DEFAULT_VOLUME,
   vec3,
   type ObserverOrbit,
   type ObserverPose,
 } from "../engine";
-import { MOMENT_ORIGIN } from "./constants";
+import { portraitView } from "../life/engine/portrait";
+import { FOV, MOMENT_ORIGIN } from "./constants";
 import { useRuntime } from "./runtime";
 
 const copyPose = (pose: ObserverPose): ObserverPose => ({ position: { ...pose.position }, target: { ...pose.target } });
@@ -55,7 +57,7 @@ export function TemporalCamera() {
     // Inspection: drag and pinch set a target; the view eases toward it,
     // and the pointer leans it very slightly, as if the observer shifted weight.
     const o = orbit.current;
-    const k = reduced ? 1 : 1 - Math.exp(-dt * 3);
+    const k = reduced ? 1 : 1 - Math.exp(-dt * (runtime.life ? 2 : 3));
     o.yaw = lerp(o.yaw, runtime.orbit.yaw, k);
     o.pitch = lerp(o.pitch, runtime.orbit.pitch, k);
     o.zoom = lerp(o.zoom, runtime.orbit.zoom, k);
@@ -78,6 +80,19 @@ export function TemporalCamera() {
     // Narrow or portrait viewports step back along the line of sight so the block still fits.
     const fit = clamp(1.6 / aspect, 1, 2.6);
     if (fit > 1) desired.position = mix3(desired.target, desired.position, fit);
+
+    // A person's archive: face the block and it gathers into their portrait,
+    // which only closes from one place, straight ahead.
+    if (runtime.life) {
+      const { yaw, pitch } = DEFAULT_VOLUME.view;
+      const off = Math.hypot(yaw + o.yaw, (pitch + o.pitch) * 0.6);
+      runtime.front = (1 - smoothstep(0.05, 0.5, off)) * (1 - smoothstep(0, 0.5, focusAmount)) * smoothstep(0.7, 1, runtime.intro);
+      const face = {
+        position: vec3(p.x * 0.22, p.y * 0.12, portraitView(layout, FOV, aspect).eye),
+        target: vec3(0, 0, 0),
+      };
+      desired = { position: mix3(desired.position, face.position, runtime.front), target: mix3(desired.target, face.target, runtime.front) };
+    }
 
     if (!pose.current) pose.current = copyPose(desired);
     const current = pose.current;

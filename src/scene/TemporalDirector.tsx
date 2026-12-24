@@ -25,21 +25,21 @@ export function TemporalDirector() {
     if (browsing) navigation.update(dt);
     if (navigation.present !== s.present) store.dispatch({ type: "present", index: navigation.present });
     runtime.frame.speed = Math.abs(navigation.velocity);
-    runtime.frame.travel = runtime.reducedMotion ? 0 : Math.tanh(navigation.velocity / 70);
+    runtime.frame.travel = runtime.reducedMotion ? 0 : Math.tanh((navigation.velocity * runtime.unit) / 70);
 
     // Focus: extract the chosen slice; a nearby change slides the extracted
     // slice through time, a distant one sends the old slice back first.
     const want = s.focus !== null && s.mode !== "observe" ? s.focus : -1;
     const cur = focus.current;
     if (want >= 0 && want !== cur.index) {
-      if (cur.index >= 0 && Math.abs(want - cur.index) <= SCRUB_REACH && cur.amount > 0.3) {
+      if (cur.index >= 0 && Math.abs(want - cur.index) <= (runtime.life ? 0 : SCRUB_REACH) && cur.amount > 0.3) {
         cur.index = want;
       } else {
         focus.current = focus.previous;
         focus.previous = cur;
         focus.current.index = want;
         focus.current.spring.settle(0);
-        if (!runtime.reducedMotion) waves.launchFrom(want);
+        if (!runtime.reducedMotion) waves.launchFrom(want * runtime.unit);
       }
     }
     const active = focus.current;

@@ -49,7 +49,7 @@ export function TemporalCaustics() {
         uniforms: {
           uTime: { value: 0 },
           uWaves: { value: Array.from({ length: WAVE_SLOTS }, () => new Vector4()) },
-          uFootprint: { value: new Vector4(layout.sliceWidth / 2, layout.frontZ, layout.frontZ - layout.depth, layout.spacing) },
+          uFootprint: { value: new Vector4(layout.sliceWidth / 2, layout.frontZ, layout.frontZ - layout.depth, layout.spacing / runtime.unit) },
           uFocus: { value: new Vector2(-1, 0) },
           uStrength: { value: 0 },
           uWarmth: { value: SPECTRAL_LOOK.warmAccent },
@@ -88,8 +88,8 @@ export function TemporalCaustics() {
     runtime.waves.write(waves);
     (u.uWaves.value as Vector4[]).forEach((v, i) => v.fromArray(waves, i * 4));
     const cur = runtime.focus.current;
-    u.uFocus.value.set(cur.index, cur.index >= 0 ? cur.amount : 0);
-    u.uStrength.value = strength * (1 - fieldPhase(T.progress).dim * 0.9);
+    u.uFocus.value.set(cur.index * runtime.unit, cur.index >= 0 ? cur.amount : 0);
+    u.uStrength.value = strength * (1 - runtime.front) * (1 - fieldPhase(T.progress).dim * 0.9);
   });
 
   return (

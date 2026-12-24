@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import type { DatasetRegistry } from "../data";
-import { normalizeDataset, parseSliceCount } from "../engine";
+import { parseSliceCount, type TemporalDataset } from "../engine";
+import type { LifeArchive } from "../life/archive";
+import { LifeHUD } from "../life/LifeHUD";
 import { createRuntime, RuntimeContext } from "../scene/runtime";
 import { TemporalScene } from "../scene/TemporalScene";
 import { TemporalHUD, TemporalIntro } from "../ui/TemporalHUD";
@@ -9,19 +10,23 @@ import { parseQuality } from "../volume/SpectralLook";
 
 const prefersReducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
 
-export function App({ registry }: { registry: DatasetRegistry }) {
+/** What the volume holds: a dataset, and the person whose life it is, if it is one. */
+export interface Archive {
+  dataset: TemporalDataset;
+  life?: LifeArchive;
+}
+
+export function App({ archive }: { archive: Archive }) {
   const runtime = useMemo(() => {
-    const { datasets, defaultId } = registry;
     const params = new URLSearchParams(window.location.search);
-    const requested = params.get("dataset") ?? defaultId;
-    const dataset = normalizeDataset(datasets[requested] ?? datasets[defaultId]);
-    return createRuntime(dataset, {
+    return createRuntime(archive.dataset, {
+      life: archive.life,
       reducedMotion: prefersReducedMotion(),
       baseUrl: import.meta.env.BASE_URL,
       count: parseSliceCount(params.get("slices")),
       quality: parseQuality(params.get("quality")),
     });
-  }, [registry]);
+  }, [archive]);
 
   useEffect(() => {
     void runtime.textures.loadAll(runtime.momentOf(runtime.navigation.present));
@@ -36,8 +41,8 @@ export function App({ registry }: { registry: DatasetRegistry }) {
     <RuntimeContext.Provider value={runtime}>
       <main className="stage" ref={setStage}>
         <TemporalScene runtime={runtime} />
-        <TemporalHUD />
-        <TemporalIntro />
+        {archive.life ? <LifeHUD life={archive.life} /> : <TemporalHUD />}
+        <TemporalIntro line={archive.life && "时间不是一条线，而是一个空间。"} />
       </main>
     </RuntimeContext.Provider>
   );

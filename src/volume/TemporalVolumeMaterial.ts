@@ -14,7 +14,7 @@ import {
 } from "three";
 import fragmentShader from "../shaders/temporal-volume.frag.glsl?raw";
 import vertexShader from "../shaders/temporal-volume.vert.glsl?raw";
-import { EXTRACT, SEPARATION, type TemporalLayout } from "../engine";
+import { EXTRACT, REFERENCE, SEPARATION, type TemporalLayout } from "../engine";
 import { FOG_DENSITY } from "../scene/constants";
 import { SPECTRAL_LOOK, SPECTRAL_QUALITY, withSpectral, type SpectralQuality } from "./SpectralLook";
 
@@ -28,6 +28,8 @@ export const VOLUME_LOOK = {
   absorb: 0.016,
   gain: 1.7,
   blur: 3.4,
+  /** Saturation and contrast of an unexamined image. */
+  memory: [0.72, 1],
   rim: 0.32,
   ghost: 0.07,
   focusDim: 0.2,
@@ -47,10 +49,12 @@ const L = SPECTRAL_LOOK;
 
 function volumeUniformsFor(options: { layout: TemporalLayout; images: Texture; blank: Texture }) {
   const { layout } = options;
+  const unit = layout.spacing / REFERENCE.spacing;
   return {
     uTime: { value: 0 },
-    uCount: { value: layout.count },
-    uSpacing: { value: layout.spacing },
+    uUnit: { value: unit },
+    uCount: { value: (layout.count - 1) * unit + 1 },
+    uSpacing: { value: REFERENCE.spacing },
     uFrontZ: { value: layout.frontZ },
     uSize: { value: new Vector2(layout.sliceWidth, layout.sliceHeight) },
     uPixelScale: { value: 1000 },
@@ -71,7 +75,11 @@ function volumeUniformsFor(options: { layout: TemporalLayout; images: Texture; b
     uGhost: { value: VOLUME_LOOK.ghost },
     uDim: { value: 0 },
     uFocusDim: { value: VOLUME_LOOK.focusDim },
-    uAbsorb: { value: VOLUME_LOOK.absorb },
+    // Fewer, wider-spaced slices absorb more each, so the block stays as dense.
+    uAbsorb: { value: 1 - (1 - VOLUME_LOOK.absorb) ** unit },
+    uMemory: { value: new Vector2(...VOLUME_LOOK.memory) },
+    uAbsorbOne: { value: VOLUME_LOOK.absorb },
+    uVeil: { value: 1 },
     uGain: { value: VOLUME_LOOK.gain },
     uBlur: { value: VOLUME_LOOK.blur },
     uRim: { value: VOLUME_LOOK.rim },
@@ -110,7 +118,7 @@ export function applyQuality(material: ShaderMaterial, quality: SpectralQuality)
 export type VolumeUniforms = ReturnType<typeof volumeUniformsFor>;
 
 /** One material, one program, one draw call for the whole volume. */
-export function createVolumeMaterial(options: { layout: TemporalLayout; images: Texture; blank: Texture }) {
+export function createVolumeMaterial(options: { layout: TemporalLayout; images: Texture; blank: Texture; embedded?: boolean }) {
   return new ShaderMaterial({
     glslVersion: GLSL3,
     vertexShader: withSpectral(vertexShader),
@@ -118,7 +126,8 @@ export function createVolumeMaterial(options: { layout: TemporalLayout; images: 
     uniforms: volumeUniformsFor(options),
     transparent: true,
     depthWrite: false,
-    depthTest: false,
+    // Opaque things embedded in the glass hide the slices behind them.
+    depthTest: options.embedded ?? false,
     side: DoubleSide,
     blending: CustomBlending,
     blendEquation: AddEquation,

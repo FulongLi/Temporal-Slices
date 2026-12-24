@@ -1,4 +1,6 @@
 import spectralChunk from "../shaders/spectral.glsl?raw";
+import motionChunk from "../shaders/temporal-motion.glsl?raw";
+import photoChunk from "../shaders/photo.glsl?raw";
 
 /**
  * Art direction for the archive's optics, in one place.
@@ -98,5 +100,6 @@ export function stepQuality(quality: SpectralQuality, step: -1 | 1): SpectralQua
   return LEVELS[Math.max(0, Math.min(LEVELS.length - 1, i))];
 }
 
-/** Resolve `#include <spectral>` in a shader source. */
-export const withSpectral = (source: string) => source.replace("#include <spectral>", spectralChunk);
+/** Resolve the shared chunks (`#include <spectral>`, `<motion>`, `<photo>`) in a shader source. */
+export const withSpectral = (source: string) =>
+  source.replace("#include <spectral>", spectralChunk).replace("#include <motion>", motionChunk).replace("#include <photo>", photoChunk);

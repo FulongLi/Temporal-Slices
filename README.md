@@ -10,7 +10,8 @@ Inspired by the temporal archive concept from *Moon Dark Side* (月球暗面).
 
 ## Live Demo
 
-https://fulongli.github.io/Temporal-Slices/
+- https://fulongli.github.io/Temporal-Slices/: a person's life, one slice for every year
+- https://fulongli.github.io/Temporal-Slices/lunar.html: the lunar archive, hundreds of slices interpolated from twelve moments
 
 Every push to `main` automatically deploys the latest build to GitHub Pages (see [Deployment](#deployment)).
 
@@ -53,7 +54,9 @@ Open the printed URL (default http://localhost:5173).
 | `npm test` | Engine and dataset tests (Vitest) |
 | `npm run import:images -- <folder> --id <id>` | Turn a folder of images into a local, untracked dataset (see below) |
 
-URL parameters: `?dataset=<id>` picks an archive; `?slices=<n>` changes the slice count (default 512, limited to 16–2048); `?quality=high|medium|low` sets the optical quality (default `high`).
+The home page holds [a life](#a-life-in-the-block); `/lunar.html` holds the lunar archive.
+
+URL parameters: `?dataset=<id>` picks another archive; `?slices=<n>` changes the slice count (default 512, limited to 16–2048); `?quality=high|medium|low` sets the optical quality (default `high`).
 
 ### Deployment
 
@@ -82,6 +85,16 @@ Local, untracked imagery (`public/local/`, `src/data/local/`) is never published
 | Double-click / `Enter` | Enter the slice |
 | `Esc` | Leave the moment, release the slice, then reset the view |
 | Touch | Drag to travel, tap to draw a slice out; buttons step inside, release and return |
+
+In a person's archive there are a few more, and a button on screen for every step:
+
+| Input | Action |
+| --- | --- |
+| Drag sideways (mouse or touch) | Turn the block; near its front it settles there and becomes the portrait |
+| Click a photograph of the portrait | Draw out the year it belongs to |
+| Inside: drag, scroll | Look around |
+| Inside: click a photograph / `Esc` | Hold it up / put it back |
+| Inside: arrow keys | The next or previous year, or photograph when one is held up |
 
 With `prefers-reduced-motion`, travel is near-instant, the volume does not wave or breathe, the arrival is skipped, and the passage into a slice is short and direct.
 
@@ -140,25 +153,24 @@ The block is no longer plain cold glass. At rest it stays mostly silver, black a
 
 All of it is tuned from one object, `SPECTRAL_LOOK` in `volume/SpectralLook.ts`. The shared shader functions (`fresnelTerm`, `spectralPalette`, `thinFilmColor`, `spectralBand`, `causticField`, `membraneFilm`) live in `shaders/spectral.glsl`.
 
-## The portrait of a life (prototype)
+## A life in the block
 
-`life.html` is a second page on its own small engine: every photograph of a
-life, one slice per year, dozens of photographs to a slice.
+The home page fills the same volume with one person's photographs.
 
-- **Portrait.** Seen from the front, all the slices together form one face.
-  Every year is a layer at its own depth, and each photograph sits on the line
-  of sight through its part of the face, so turning the portrait pulls it apart
-  into years. Hovering lights up the year a photograph belongs to.
-- **Timeline.** The slices stand along a thread of light. Drag, scroll, use the
-  arrow keys or the slider.
-- **Year.** A slice unfolds around the observer.
-- **Photograph.** One comes forward; the rest step back.
+- **The block.** Every year is one slice, tiled with that year's photographs.
+  Such a dataset sets `slices: "moments"`: each moment gets exactly one slice
+  instead of hundreds interpolated between them, and the motion and optics
+  scale to the wider spacing.
+- **The portrait.** Smaller photographs are embedded in the glass, each in the
+  slice of its year, on the line of sight from one point straight ahead
+  through its part of the face. Turn the block to its front and the years
+  gather into a portrait; turn it away and they come apart again.
+- **A year.** Drawn out, a slice shows its photographs. Step through it as
+  through any other slice, and they open out into a ring around the observer.
+- **A photograph.** One comes forward; the rest step back.
 
-Esc or the button at the top right always goes back one step.
-
-The observer never moves, only the photographs do. That is comfortable in a
-headset, and `src/life/engine/` is plain TypeScript with no DOM or Three.js, so
-another renderer can take it over.
+`src/life/engine/` holds the geometry of all this in plain TypeScript, with no
+DOM or Three.js, so another renderer (a headset's, say) can take it over.
 
 Without an archive of your own, the page shows the demonstration in
 `public/life/demo/`: 1008 everyday photographs from Open Images (CC BY 2.0,
@@ -167,8 +179,7 @@ authors listed in its `credits.html`) spread over every age. Its portrait,
 licence have not been confirmed. Neither is covered by this repository's
 licence, and the page does not tell its subject's real life.
 
-To build your own (needs
-Pillow):
+To build your own (needs Pillow):
 
 ```bash
 python3 scripts/build-life-pack.py ~/photos --portrait face.jpg --birth 1944 --name "…"
@@ -177,8 +188,8 @@ python3 scripts/build-life-pack.py ~/photos --portrait face.jpg --birth 1944 --n
 Photographs are filed by the year in their EXIF data. The archive goes to
 `public/local/life/`, which Git ignores and production builds leave out, so
 private photographs never reach the repository or the public site. Restart the
-dev server after building one. Portraits
-work best on a black background, with the face lit clearly.
+dev server after building one. Portraits work best
+on a black background, with the face lit clearly.
 
 ## Architecture
 
@@ -215,12 +226,16 @@ src/
 │   └── TemporalCaustics.tsx       faint caustic light beneath the block
 ├── shaders/
 │   ├── spectral.glsl              shared optics: Fresnel, palette, thin film, bands, caustics, membrane film
-│   ├── temporal-volume.vert.glsl  waves, compression, gap, extraction, appearance, optics
+│   ├── temporal-motion.glsl       how slices move: waves, compression, gap, extraction (shared)
+│   ├── temporal-volume.vert.glsl  appearance and optics of a slice
+│   ├── embedded.*.glsl, ring.*.glsl  photographs in the glass, and around the observer
 │   ├── temporal-volume.frag.glsl  image interpolation, memory, edges, absorption, focus film
 │   ├── membrane.*.glsl            the surface crossed when entering a slice
 │   ├── spectral-boundary.frag.glsl  screen-space dispersion and the passage's interference field
 │   ├── caustics.*.glsl
 │   └── dust.*.glsl
+├── life/                        a person's archive: pack loading, year pictures, portrait tiles, the ring inside, HUD
+│   └── engine/                  mosaic, portrait and ring geometry (pure)
 ├── scene/                       ← R3F scene; knows nothing about lunar cities
 │   ├── runtime.ts               per-frame shared state + React context
 │   ├── TemporalScene.tsx        Canvas composition, adaptive DPR

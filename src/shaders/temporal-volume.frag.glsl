@@ -23,6 +23,7 @@ uniform sampler2D uHighA;
 uniform sampler2D uHighB;
 uniform float uHighReady;
 uniform vec3 uCold;
+uniform vec2 uMemory;      // saturation and contrast of an unexamined image
 uniform vec2 uSize;
 uniform float uTime;
 uniform vec2 uFilmLight;   // film gain, warmth
@@ -74,7 +75,8 @@ void main() {
 
   // Unexamined, an image is a cold memory of itself.
   float lum = dot(img, vec3(0.2126, 0.7152, 0.0722));
-  vec3 memory = mix(vec3(lum), img, 0.72) * mix(vec3(1.0), uCold, 0.12);
+  vec3 memory = max(mix(vec3(lum), img, uMemory.x), 0.0) * mix(vec3(1.0), uCold, 0.12);
+  if (uMemory.y != 1.0) memory *= pow(lum + 0.02, uMemory.y - 1.0);
   vec3 col = mix(memory, img, vLook.x);
 
   // Edge light: a soft line around each membrane plus a faint halo. Its
