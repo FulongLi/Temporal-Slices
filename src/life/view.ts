@@ -1,10 +1,11 @@
 import { clamp, DEFAULT_VOLUME } from "../engine";
 import type { TemporalRuntime } from "../scene/runtime";
 import { FACE_REACH } from "./engine/portrait";
+import { ringReach } from "./engine/ring";
 
 const { yaw: REST_YAW, pitch: REST_PITCH } = DEFAULT_VOLUME.view;
 /** How far the view may turn, from well past the front to further along the side. */
-const TURN = { min: -REST_YAW - 0.75, max: 0.5, up: 0.32, down: -REST_PITCH };
+const TURN = { min: -REST_YAW - 0.75, max: 0.62, up: 0.32, down: -REST_PITCH };
 
 /** Turn the block round to its front, where it makes the portrait. */
 export function turnToFront({ orbit }: TemporalRuntime) {
@@ -30,12 +31,13 @@ export function settleTurn(runtime: TemporalRuntime) {
 }
 
 /** Look around inside a year. */
-export function gazeBy({ gaze }: TemporalRuntime, yaw: number, pitch: number) {
-  gaze.yaw = clamp(gaze.yaw + yaw, -1.1, 1.1);
+export function gazeBy({ gaze, store, life }: TemporalRuntime, yaw: number, pitch: number) {
+  const reach = ringReach(life?.periods[store.getState().focus ?? 0]?.photos.length ?? 0);
+  gaze.yaw = clamp(gaze.yaw + yaw, -reach, reach);
   gaze.pitch = clamp(gaze.pitch + pitch, -0.35, 0.35);
 }
 
-/** Go to the year before or after, from inside one. */
+/** Go to the slice before or after, from inside one. */
 export function visitYear({ store, navigation }: TemporalRuntime, step: number) {
   const { focus } = store.getState();
   if (focus === null) return;
@@ -49,6 +51,6 @@ export function visitYear({ store, navigation }: TemporalRuntime, step: number) 
 export function turnPhoto({ store, life }: TemporalRuntime, step: number) {
   const { focus, photo } = store.getState();
   if (focus === null || photo === null || !life) return;
-  const count = life.pack.years[focus].length;
+  const count = life.periods[focus].photos.length;
   store.dispatch({ type: "photo", index: (photo + step + count) % count });
 }

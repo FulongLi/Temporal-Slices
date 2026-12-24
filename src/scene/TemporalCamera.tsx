@@ -77,12 +77,14 @@ export function TemporalCamera() {
       const t = easeInOutCubic(focusAmount);
       desired = { position: mix3(desired.position, f.position, t), target: mix3(desired.target, f.target, t) };
     }
-    // Narrow or portrait viewports step back along the line of sight so the block still fits.
-    const fit = clamp(1.6 / aspect, 1, 2.6);
-    if (fit > 1) desired.position = mix3(desired.target, desired.position, fit);
+    // Narrow or portrait viewports step back along the line of sight so the
+    // block still fits. A person stays closer: their face matters more than
+    // the block's far end.
+    const fit = runtime.life ? clamp(1.6 / aspect, 1, 1.7) * lerp(0.92, 1, focusAmount) : clamp(1.6 / aspect, 1, 2.6);
+    if (fit !== 1) desired.position = mix3(desired.target, desired.position, fit);
 
-    // A person's archive: face the block and it gathers into their portrait,
-    // which only closes from one place, straight ahead.
+    // A person's archive: face the block and it gathers close, so their
+    // portrait fills the view.
     if (runtime.life) {
       const { yaw, pitch } = DEFAULT_VOLUME.view;
       const off = Math.hypot(yaw + o.yaw, (pitch + o.pitch) * 0.6);

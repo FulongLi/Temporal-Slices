@@ -31,7 +31,8 @@ export function TemporalScene({ runtime }: { runtime: TemporalRuntime }) {
         if (import.meta.env.DEV) (window as unknown as { r3f: unknown }).r3f = state;
       }}
     >
-      <RuntimeContext.Provider value={runtime}>
+      {/* Another archive is another scene, on the same canvas. */}
+      <RuntimeContext.Provider key={runtime.dataset.id} value={runtime}>
         <PerformanceMonitor
           // Resolution goes first; once at DPR 1, the optics step down
           // (high → medium → low), and come back before resolution does.
