@@ -44,7 +44,7 @@ export function shuffle<T>(items: T[], random: () => number) {
   return items;
 }
 
-/** Cut a picture into about `target` cells, spending them where it varies most. Near-black cells are left out. */
+/** Cut a picture into about `target` cells, spending them where it varies most. Black around the figure is left out; shadows within it are kept. */
 export function cutCells(picture: Picture, target: number, root = 16, smallest = 2, dark = 0.045): Cell[] {
   const { width, height, data } = picture;
   interface Node extends Cell {
@@ -87,7 +87,23 @@ export function cutCells(picture: Picture, target: number, root = 16, smallest =
       color: [r / n / 255, g / n / 255, b / n / 255],
     };
   };
-  const visible = (c: Cell) => luminance(...c.color) > dark;
+  // How far the figure reaches in every row and column.
+  const rows = Array.from({ length: height }, () => [width, -1]);
+  const cols = Array.from({ length: width }, () => [height, -1]);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = (y * width + x) * 4;
+      if ((luminance(data[i], data[i + 1], data[i + 2]) * data[i + 3]) / 65025 <= dark) continue;
+      rows[y] = [Math.min(rows[y][0], x), x];
+      cols[x] = [Math.min(cols[x][0], y), y];
+    }
+  }
+  const within = ({ px, py, side }: Node) => {
+    const x = Math.min(px + side / 2, width - 1);
+    const y = Math.min(py + side / 2, height - 1);
+    return x > rows[y][0] && x < rows[y][1] && y > cols[x][0] && y < cols[x][1];
+  };
+  const visible = (c: Node) => luminance(...c.color) > dark || within(c);
   let cells: Node[] = [];
   for (let y = 0; y < height; y += root) for (let x = 0; x < width; x += root) cells.push(measure(x, y, root));
   // Split the neediest cells in rounds until the budget is spent.
@@ -113,9 +129,7 @@ export interface Tiles {
   count: number;
   /** How many of them form the portrait. */
   portrait: number;
-  /** The slice each is in now, and the one it belongs to. */
   year: Uint16Array;
-  home: Uint16Array;
   photo: Uint32Array;
   /** x, y, size in fractions of the portrait's height. */
   cell: Float32Array;
@@ -123,14 +137,14 @@ export interface Tiles {
   target: Float32Array;
 }
 
-/** The index of the photograph closest to a colour, favouring those used least; `random` loosens the choice, for variety. */
-export function closest(photos: number[], average: ArrayLike<number>[], color: ArrayLike<number>, used?: number[], random?: () => number) {
+/** The index of the photograph closest to a colour, favouring those used least. */
+function closest(photos: number[], average: ArrayLike<number>[], color: ArrayLike<number>, used: number[]) {
   let best = 0;
   let score = Infinity;
   for (let k = 0; k < photos.length; k++) {
     const a = average[photos[k]];
     const off = Math.abs(a[0] / 255 - color[0]) + Math.abs(a[1] / 255 - color[1]) + Math.abs(a[2] / 255 - color[2]);
-    const s = off + (used ? used[k] * 0.25 : 0) + (random ? random() * 0.25 : 0);
+    const s = off + used[k] * 0.25;
     if (s < score) [best, score] = [k, s];
   }
   return best;
@@ -157,7 +171,6 @@ export function assignTiles(
     count,
     portrait,
     year: new Uint16Array(count),
-    home: new Uint16Array(count),
     photo: new Uint32Array(count),
     cell: new Float32Array(count * 3),
     target: new Float32Array(count * 3),
@@ -188,6 +201,5 @@ export function assignTiles(
     tiles.cell.set([side * (0.26 + Math.max(0, width / 2 - 0.29) * random() ** 1.3), (random() - 0.5) * 0.96, 0.012 + random() ** 3 * 0.03], i * 3);
     tiles.target.set([average[photo][0] / 255, average[photo][1] / 255, average[photo][2] / 255], i * 3);
   }
-  tiles.home.set(tiles.year);
   return tiles;
 }
