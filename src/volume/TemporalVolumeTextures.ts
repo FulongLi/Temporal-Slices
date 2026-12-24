@@ -41,6 +41,7 @@ type HighState = "none" | "loading" | "ready";
 
 /** Long edge of the shared array: smaller when there are many moments. */
 function arrayEdge(moments: number) {
+  if (moments > 100) return 384;
   if (moments > 48) return 512;
   if (moments > 24) return 768;
   return 1024;

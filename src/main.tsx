@@ -7,7 +7,6 @@ import { ErrorScreen } from "./app/ErrorScreen";
 import "./app/styles.css";
 import { loadDatasets } from "./data";
 import { normalizeDataset } from "./engine";
-import { createLifeArchive } from "./life/archive";
 import { loadPack } from "./life/pack";
 import "./life/life.css";
 
@@ -18,8 +17,7 @@ async function loadArchive(): Promise<Archive> {
     const { datasets, defaultId } = await loadDatasets();
     return { dataset: normalizeDataset(datasets[requested ?? defaultId] ?? datasets[defaultId]) };
   }
-  const life = createLifeArchive(await loadPack(import.meta.env.BASE_URL));
-  return { dataset: life.dataset, life };
+  return { pack: await loadPack(import.meta.env.BASE_URL) };
 }
 
 const root = createRoot(document.getElementById("root")!);

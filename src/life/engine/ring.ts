@@ -45,21 +45,33 @@ export const createRingBuffers = (count: number): RingBuffers => ({
 const random = seeded(23);
 const SEEDS = Float32Array.from({ length: 1024 }, () => random());
 
+/** Rows and columns of the ring, the angle between columns, and how much larger than usual its photographs are: few stand larger. */
+function ringGrid(count: number, tall: boolean) {
+  const full = tall ? 6 : 4;
+  const rows = count <= (tall ? 8 : 6) ? full / 2 : count <= (tall ? 20 : 24) ? (tall ? 4 : 3) : full;
+  const grow = full / rows;
+  return { rows, cols: Math.ceil(count / rows), wide: (tall ? 0.125 : 0.152) * grow, grow };
+}
+
+/** How far to either side the ring asks one to look, radians. */
+export const ringReach = (count: number) => {
+  const { cols, wide } = ringGrid(count, false);
+  return clamp((cols * wide) / 2 - 0.25, 0.35, 2.2);
+};
+
 /** A photograph's place in the ring: angles from straight ahead, distance and size. */
 export function ringPlace(order: number, count: number, aspect: number) {
   const a = SEEDS[(order * 2) % 1024];
   const b = SEEDS[(order * 2 + 1) % 1024];
   const tall = aspect < 1;
-  const rows = tall ? 6 : 4;
-  const cols = Math.ceil(count / rows);
+  const { rows, cols, wide, grow } = ringGrid(count, tall);
   const col = Math.floor(order / rows);
   const row = order % rows;
-  const wide = tall ? 0.125 : 0.152;
   return {
     angle: (col - (cols - 1) / 2) * wide + (a - 0.5) * 0.035 + (row % 2 ? wide * 0.28 : -wide * 0.08),
-    rise: (row - (rows - 1) / 2) * (tall ? 0.088 : 0.138) + (b - 0.5) * 0.018,
+    rise: (row - (rows - 1) / 2) * (tall ? 0.088 : 0.138) * grow + (b - 0.5) * 0.018,
     radius: RADIUS + b * 2.2,
-    size: (tall ? 1.02 : 1.56) * (0.86 + a * 0.26),
+    size: (tall ? 1.02 : 1.56) * grow * (0.86 + a * 0.26),
   };
 }
 
@@ -102,8 +114,9 @@ export function arrangeRing(count: number, pose: RingPose, out: RingBuffers) {
     if (e < 1) {
       if (echo) size *= e;
       else {
-        const col = i % slice.cols;
-        const row = Math.floor(i / slice.cols);
+        const k = i % (slice.cols * slice.rows);
+        const col = k % slice.cols;
+        const row = Math.floor(k / slice.cols);
         const from = { x: (col + 0.5) * cell - slice.width / 2, y: slice.height / 2 - (row + 0.5) * (slice.height / slice.rows) };
         const swirl = 4 * e * (1 - e);
         x = lerp(from.x, x, e);

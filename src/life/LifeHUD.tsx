@@ -1,17 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 import { useRuntime, useTemporalState } from "../scene/runtime";
 import { useTouch } from "../ui/TemporalHUD";
-import type { LifeArchive } from "./archive";
+import type { LifeArchive, Slicing } from "./archive";
 import { turnPhoto, turnToFront, turnToSide, visitYear } from "./view";
 
 /** Seconds the running year stays after travel stops. */
 const TRAVEL_LINGER = 1.4;
 
 /** The words around a person's archive, and a button for every step in and out. */
-export function LifeHUD({ life }: { life: LifeArchive }) {
+export function LifeHUD({ life, onSlicing }: { life: LifeArchive; onSlicing: (slicing: Slicing) => void }) {
   const runtime = useRuntime();
   const { store, navigation } = runtime;
-  const { pack } = life;
+  const { pack, periods, slicing } = life;
+  const span = slicing === 1 ? "这一年" : "这半年";
   const mode = useTemporalState((s) => s.mode);
   const focus = useTemporalState((s) => s.focus);
   const photo = useTemporalState((s) => s.photo);
@@ -37,8 +38,9 @@ export function LifeHUD({ life }: { life: LifeArchive }) {
   }, [runtime, navigation]);
 
   const examining = mode !== "observe" && focus !== null;
-  const age = examining ? focus : facing && hover !== null ? hover : present;
-  const count = pack.years[age].length;
+  const index = examining ? focus : facing && hover !== null ? hover : present;
+  const { age, title, photos } = periods[index];
+  const count = photos.length;
   const release = () => store.dispatch({ type: "escape" });
   const enter = () => {
     if (focus !== null) navigation.goTo(focus);
@@ -47,7 +49,7 @@ export function LifeHUD({ life }: { life: LifeArchive }) {
 
   const verb = touch ? "点" : "点击";
   let hint = "";
-  if (mode === "observe" && facing) hint = hover === null ? `${verb}任意一张照片，抽出它所在的那一年` : `这一张来自 ${life.title(hover)}`;
+  if (mode === "observe" && facing) hint = hover === null ? `${verb}任意一张照片，抽出它所在的${slicing === 1 ? "那一年" : "那半年"}` : `这一张来自 ${periods[hover].title}`;
   else if (mode === "observe" && !interacted) hint = touch ? "上下滑动穿过岁月，左右滑动转动它" : "滚动穿过岁月，拖动转动它";
   else if (mode === "inside" && photo === null) hint = `${touch ? "滑动" : "拖动"}环顾四周，${verb}一张照片拿近看`;
 
@@ -58,7 +60,7 @@ export function LifeHUD({ life }: { life: LifeArchive }) {
       <header className="hud-archive">
         <h1>{pack.name}</h1>
         <p>
-          {pack.years.length} 年，每一年是一片
+          {pack.years.length} 年，{slicing === 1 ? "每一年" : "每半年"}是一片
           {pack.sample && <span>示例照片，并非真实经历</span>}
           {pack.credits && (
             <a href={pack.credits} target="_blank" rel="noreferrer">
@@ -69,11 +71,11 @@ export function LifeHUD({ life }: { life: LifeArchive }) {
       </header>
 
       <section className="hud-moment" aria-hidden="true">
-        <span className="hud-date">{life.title(age)}</span>
+        <span className="hud-date">{title}</span>
         <span className="life-detail">
           {photo !== null
             ? `第 ${photo + 1} 张，共 ${count} 张`
-            : `${pack.birth === null ? "" : `${age} 岁 · `}${count ? `${count} 张照片` : "这一年没有照片"}`}
+            : `${pack.birth === null ? "" : `${age} 岁 · `}${count ? `${count} 张照片` : `${span}没有照片`}`}
         </span>
         {photo !== null && pack.sample && <span className="life-detail">以后这里会写着拍摄的日期、地点，和一句想记住的话。</span>}
       </section>
@@ -82,9 +84,18 @@ export function LifeHUD({ life }: { life: LifeArchive }) {
 
       <div className="hud-actions">
         {mode === "observe" && (
-          <button type="button" onClick={() => (facing ? turnToSide(runtime) : turnToFront(runtime))}>
-            {facing ? "转回侧面" : "转到正面"}
-          </button>
+          <>
+            <div className="life-slicing" role="group" aria-label="每一片的时长">
+              {([1, 2] as const).map((option) => (
+                <button key={option} type="button" aria-pressed={option === slicing} onClick={() => onSlicing(option)}>
+                  {option === 1 ? "一年一片" : "半年一片"}
+                </button>
+              ))}
+            </div>
+            <button type="button" onClick={() => (facing ? turnToSide(runtime) : turnToFront(runtime))}>
+              {facing ? "转回侧面" : "转到正面"}
+            </button>
+          </>
         )}
         {mode === "focus" && (
           <>
@@ -92,21 +103,21 @@ export function LifeHUD({ life }: { life: LifeArchive }) {
               放回去
             </button>
             <button type="button" className="is-main" onClick={enter}>
-              进入这一年
+              进入{span}
             </button>
           </>
         )}
         {mode === "inside" && (
           <>
-            <button type="button" disabled={photo === null && age === 0} onClick={() => (photo === null ? visitYear(runtime, -1) : turnPhoto(runtime, -1))}>
-              {photo === null ? "前一年" : "上一张"}
+            <button type="button" disabled={photo === null && index === 0} onClick={() => (photo === null ? visitYear(runtime, -1) : turnPhoto(runtime, -1))}>
+              {photo === null ? (slicing === 1 ? "前一年" : "前半年") : "上一张"}
             </button>
             <button
               type="button"
-              disabled={photo === null && age === navigation.max}
+              disabled={photo === null && index === navigation.max}
               onClick={() => (photo === null ? visitYear(runtime, 1) : turnPhoto(runtime, 1))}
             >
-              {photo === null ? "后一年" : "下一张"}
+              {photo === null ? (slicing === 1 ? "后一年" : "后半年") : "下一张"}
             </button>
             <button type="button" className="is-main" onClick={release}>
               {photo === null ? "回到外面" : "放回去"}
@@ -116,7 +127,7 @@ export function LifeHUD({ life }: { life: LifeArchive }) {
       </div>
 
       <p className="visually-hidden" aria-live="polite">
-        {examining ? `${life.title(age)}，${count} 张照片${mode === "inside" ? "，已进入这一年" : ""}` : ""}
+        {examining ? `${title}，${count} 张照片${mode === "inside" ? `，已进入${span}` : ""}` : ""}
       </p>
     </div>
   );

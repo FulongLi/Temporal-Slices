@@ -10,6 +10,8 @@ export interface LifePack {
   birth: number | null;
   /** Photograph ids for every age. */
   years: number[][];
+  /** How many of each age's photographs belong to its first half. */
+  halves?: number[];
   /** Average colour of every photograph, sRGB bytes. */
   average: number[][];
   portrait: Picture;
@@ -64,6 +66,7 @@ interface PackFile {
   birth: number | null;
   cell: number;
   years: number[][];
+  halves?: number[];
   average: number[][];
   thumbs: string[];
   sheets: string[];

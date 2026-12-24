@@ -1,11 +1,12 @@
 // Photographs embedded in the glass, each in the slice of its year. They
-// move exactly as the slice does (see temporal-motion.glsl), and lie on the
-// lines of sight that make them one portrait when seen from the front.
+// ride along as the slice moves (see temporal-motion.glsl), and slide across
+// it to where it meets the line of sight through their cell of the portrait,
+// so that the face holds together from wherever it is seen.
 
 #include <motion>
 
 in float aYear;
-in vec3 aCell;     // x, y, size in fractions of the portrait's height
+in vec3 aCell;     // x, y, size in fractions of the portrait's height (loose ones: of the slice's)
 in vec3 aThumb;    // page, column, row
 in vec3 aTarget;   // colour its cell of the portrait wants, linear
 in vec3 aAverage;  // its own average colour, linear
@@ -13,13 +14,16 @@ in float aLoose;   // 1 when it is not part of the portrait
 
 uniform float uCount;
 uniform float uIntro;
-uniform float uGhost;
 uniform float uDim;
 uniform vec2 uHover;
 uniform float uFogDensity;
-uniform vec2 uPortrait;   // eye distance, height at the centre of the block
-uniform float uGathered;  // half the block's depth once gathered
-uniform float uFront;     // 0..1 facing the portrait
+// The plane of the portrait, and the place it is seen from (engine/portrait.ts).
+uniform vec3 uEye;
+uniform vec3 uCentre;
+uniform vec3 uRight;
+uniform vec3 uUp;
+uniform float uHeight;
+uniform float uFront;     // 0..1 facing the block's front
 
 out vec2 vUv;
 flat out vec3 vThumb;
@@ -35,31 +39,26 @@ void main() {
   vAverage = aAverage;
 
   Motion m = motionOf(s);
-  float z = uGathered * (1.0 - 2.0 * s / (uCount - 1.0));
-  float k = uPortrait.y * (uPortrait.x - z) / uPortrait.x;
-  float size = aCell.z * k * 1.03 + mix(0.022, 0.03, uFront);
-  vec2 centre = aCell.xy * k;
-
-  float d = s - uCursor * uUnit;
+  float z = uFrontZ - (s + m.shift) * uSpacing + 0.006;
   float focusAny = max(uFocus.y, uFocus.w);
-  float past = d < 0.0 ? mix(mix(uGhost, 1.0, smoothstep(-26.0, -0.5, d)), 1.0, uFront) : 1.0;
   float appear = clamp((uIntro * (uCount + 90.0) - (uCount - 1.0 - s)) / 90.0, 0.0, 1.0);
-  float present = smoothstep(0.0, 0.3, past) * appear * (1.0 - uDim);
   // While one slice is examined, nothing may stand in front of it.
-  present *= 1.0 - smoothstep(0.0, 0.5, focusAny);
-  size *= present;
+  float present = appear * (1.0 - uDim) * (1.0 - smoothstep(0.0, 0.5, focusAny)) * mix(1.0, uFront, aLoose);
 
-  vec3 n;
-  vec2 at = centre + position.xy * size;
-  vec3 p = placeOn(m, s, at, at / uSize + 0.5, n);
-  p.z += 0.006;
+  // Each corner goes along its own line of sight to the slice, so
+  // neighbouring cells meet exactly, at any angle.
+  vec2 cell = aCell.xy + position.xy * (aCell.z * 1.03 + 0.005) * present;
+  vec3 ray = uCentre + (uRight * cell.x + uUp * cell.y) * uHeight - uEye;
+  vec3 p = uEye + ray * ((z - uEye.z) / min(ray.z, -1e-3));
+  p = mix(p, vec3(cell * uSize.y, z), aLoose);
+
   vec4 view = viewMatrix * modelMatrix * vec4(p, 1.0);
   gl_Position = projectionMatrix * view;
 
   float hover = abs(aYear - uHover.x) < 0.5 ? uHover.y : 0.0;
-  float fog = exp(-pow(uFogDensity * max(-view.z, 0.0) * (1.0 - 0.6 * uFront), 2.0));
-  float light = mix(0.62, 1.0, uFront) * (1.0 - 0.45 * uHover.y * uFront) * mix(1.0, mix(0.55, 0.3, uFront), aLoose);
+  float fog = exp(-pow(uFogDensity * max(-view.z, 0.0) * 0.4, 2.0));
+  float light = (1.0 - 0.45 * uHover.y * uFront) * mix(1.0, 0.3, aLoose);
   light = mix(light, 1.25, hover);
-  vLight = vec3((1.0 - aLoose) * mix(0.75, 1.0, uFront), light * fog * present, hover + min(m.swell * 0.12, 0.4));
-  if (size < 0.004) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+  vLight = vec3(1.0 - aLoose, light * fog * present, hover + min(m.swell * 0.12, 0.4));
+  if (present < 0.02) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 }

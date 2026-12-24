@@ -113,12 +113,27 @@ export interface Tiles {
   count: number;
   /** How many of them form the portrait. */
   portrait: number;
+  /** The slice each is in now, and the one it belongs to. */
   year: Uint16Array;
+  home: Uint16Array;
   photo: Uint32Array;
   /** x, y, size in fractions of the portrait's height. */
   cell: Float32Array;
   /** Colour the cell wants, sRGB 0..1. */
   target: Float32Array;
+}
+
+/** The index of the photograph closest to a colour, favouring those used least; `random` loosens the choice, for variety. */
+export function closest(photos: number[], average: ArrayLike<number>[], color: ArrayLike<number>, used?: number[], random?: () => number) {
+  let best = 0;
+  let score = Infinity;
+  for (let k = 0; k < photos.length; k++) {
+    const a = average[photos[k]];
+    const off = Math.abs(a[0] / 255 - color[0]) + Math.abs(a[1] / 255 - color[1]) + Math.abs(a[2] / 255 - color[2]);
+    const s = off + (used ? used[k] * 0.25 : 0) + (random ? random() * 0.25 : 0);
+    if (s < score) [best, score] = [k, s];
+  }
+  return best;
 }
 
 /**
@@ -142,6 +157,7 @@ export function assignTiles(
     count,
     portrait,
     year: new Uint16Array(count),
+    home: new Uint16Array(count),
     photo: new Uint32Array(count),
     cell: new Float32Array(count * 3),
     target: new Float32Array(count * 3),
@@ -156,14 +172,7 @@ export function assignTiles(
     .slice(0, portrait)
     .forEach((cell, i) => {
       const year = next();
-      let best = 0;
-      let score = Infinity;
-      years[year].forEach((photo, k) => {
-        const [r, g, b] = [average[photo][0], average[photo][1], average[photo][2]];
-        const off = Math.abs(r / 255 - cell.color[0]) + Math.abs(g / 255 - cell.color[1]) + Math.abs(b / 255 - cell.color[2]);
-        const s = off + used[year][k] * 0.25;
-        if (s < score) [best, score] = [k, s];
-      });
+      const best = closest(years[year], average, cell.color, used[year]);
       used[year][best]++;
       tiles.year[i] = year;
       tiles.photo[i] = years[year][best];
@@ -179,5 +188,6 @@ export function assignTiles(
     tiles.cell.set([side * (0.26 + Math.max(0, width / 2 - 0.29) * random() ** 1.3), (random() - 0.5) * 0.96, 0.012 + random() ** 3 * 0.03], i * 3);
     tiles.target.set([average[photo][0] / 255, average[photo][1] / 255, average[photo][2] / 255], i * 3);
   }
+  tiles.home.set(tiles.year);
   return tiles;
 }

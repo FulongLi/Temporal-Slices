@@ -18,7 +18,7 @@ import { useRuntime } from "../scene/runtime";
 import fragmentShader from "../shaders/ring.frag.glsl?raw";
 import vertexShader from "../shaders/ring.vert.glsl?raw";
 import { withSpectral } from "../volume/SpectralLook";
-import { SHEET, type LifeArchive } from "./archive";
+import { sheetFor, type LifeArchive } from "./archive";
 import { arrangeRing, createRingBuffers, ECHOES, pickInRing, type RingPose } from "./engine/ring";
 import { DETAIL_COLS, thumbPlace, thumbTexture, yearTexture } from "./textures";
 
@@ -29,9 +29,9 @@ const SELECT = 0.7;
 /** Inside a slice: the year's photographs, opening out around the observer. */
 export function LifeYear({ life }: { life: LifeArchive }) {
   const runtime = useRuntime();
-  const { pack } = life;
+  const { pack, periods } = life;
   const size = useThree((s) => s.size);
-  const capacity = useMemo(() => Math.max(1, ...pack.years.map((y) => y.length)) + ECHOES, [pack]);
+  const capacity = useMemo(() => Math.max(1, ...periods.map((p) => p.photos.length)) + ECHOES, [periods]);
   const buffers = useMemo(() => createRingBuffers(capacity), [capacity]);
   const parts = useMemo(() => {
     const plane = new PlaneGeometry(1, 1);
@@ -74,7 +74,6 @@ export function LifeYear({ life }: { life: LifeArchive }) {
       shown.current.detail?.dispose();
       parts.geometry.dispose();
       parts.material.dispose();
-      parts.thumbs.dispose();
       parts.blank.dispose();
     },
     [parts],
@@ -83,7 +82,7 @@ export function LifeYear({ life }: { life: LifeArchive }) {
   /** Put a year's photographs on show and fetch them at full size. */
   const show = (age: number) => {
     const now = shown.current;
-    const photos = pack.years[age];
+    const { photos } = periods[age];
     now.age = age;
     now.photo = -1;
     now.select = 0;
@@ -142,7 +141,8 @@ export function LifeYear({ life }: { life: LifeArchive }) {
     const at = MEMBRANE_DISTANCE + 0.06;
     const width = (runtime.layout.sliceWidth * T.sliceScale * at) / T.cover;
     const aspect = size.width / Math.max(1, size.height);
-    const count = pack.years[now.age]?.length ?? 0;
+    const count = periods[now.age]?.photos.length ?? 0;
+    const sheet = sheetFor(count);
     const p: RingPose = {
       open: smoothstep(0, 1, m.q),
       shown: now.shown,
@@ -154,7 +154,7 @@ export function LifeYear({ life }: { life: LifeArchive }) {
       aspect,
       fov: FOV,
       rest: MEMBRANE_DISTANCE + MOMENT_DEPTH,
-      slice: { z: -at, width, height: (width * SHEET.rows) / SHEET.cols, ...SHEET },
+      slice: { z: -at, width, height: width / life.dataset.aspect!, ...sheet },
     };
     pose.current = p;
     runtime.pickPhoto = (x, y) => {

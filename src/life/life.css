@@ -85,6 +85,26 @@
     border-color 0.2s ease;
 }
 
+/* One choice of two, joined. */
+.life-slicing {
+  display: flex;
+}
+
+.life-hud .life-slicing button {
+  color: var(--ink-dim);
+}
+
+.life-hud .life-slicing button + button {
+  margin-left: -1px;
+}
+
+.life-hud .life-slicing button[aria-pressed="true"] {
+  position: relative;
+  border-color: rgba(190, 215, 250, 0.6);
+  background: rgba(60, 86, 124, 0.45);
+  color: var(--ink);
+}
+
 .life-hud .hud-actions button.is-main {
   border-color: rgba(190, 215, 250, 0.6);
 }

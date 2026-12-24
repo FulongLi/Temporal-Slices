@@ -1,19 +1,23 @@
 import { describe, expect, it } from "vitest";
 import {
+  add,
   createVolumeLayout,
+  direction,
   DEFAULT_VOLUME,
   initialState,
   normalizeDataset,
   reduce,
   sampleSlices,
+  scale,
   sliceLabel,
   stepMoment,
   type TemporalEvent,
   vec3,
 } from "../src/engine";
-import { assignTiles, cutCells, type Picture } from "../src/life/engine/mosaic";
-import { GATHER, pickPortrait, portraitView } from "../src/life/engine/portrait";
-import { arrangeRing, createRingBuffers, ECHOES, pickInRing, type RingPose } from "../src/life/engine/ring";
+import { cutPeriods, sheetFor } from "../src/life/archive";
+import { assignTiles, closest, cutCells, type Picture } from "../src/life/engine/mosaic";
+import { fitTiles, GATHER, pickPortrait, pointOn, portraitView, slicesThrough, standAt } from "../src/life/engine/portrait";
+import { arrangeRing, createRingBuffers, ECHOES, pickInRing, ringReach, type RingPose } from "../src/life/engine/ring";
 import { createRuntime } from "../src/scene/runtime";
 import { settleTurn, turnBy, turnPhoto, turnToFront, turnToSide, visitYear } from "../src/life/view";
 
@@ -106,12 +110,101 @@ describe("the portrait", () => {
     }
   });
 
+  const layout = createVolumeLayout({ count: 81, spacing: (0.032 * 511) / 80, aspect: 4 / 3 });
+  const many = Array.from({ length: 81 }, (_, y) => (y % 9 === 4 ? [] : [y % 50, (y * 7) % 50]));
+  /** The portrait as seen from a yaw, with `cursor` the present. */
+  const seen = (yaw: number, cursor = 0, front = 0) => {
+    const own = assignTiles(cells, many, average, 0);
+    const { target } = layout.observer(cursor);
+    const eye = front ? vec3(0, 0, 9.5) : add(target, scale(direction(yaw, 0.2), 20));
+    const stand = standAt(layout, eye, target, front, portraitView(layout, 34, 1.6));
+    const options = {
+      front,
+      from: cursor,
+      filled: (s: number) => many[s].length > 0,
+      choose: (s: number, i: number) => many[s][closest(many[s], average, own.target.subarray(i * 3, i * 3 + 3))],
+      random: Math.random,
+    };
+    return { own, stand, fit: () => fitTiles(own, layout, stand, options) };
+  };
+
+  it("holds together from every side: each photograph is in a slice its line of sight crosses", () => {
+    for (const yaw of [0.1, 0.4, 0.66, 1, 1.28]) {
+      const { own, stand, fit } = seen(yaw);
+      fit();
+      let met = 0;
+      for (let i = 0; i < own.portrait; i++) {
+        const run = slicesThrough(layout, stand, own.cell[i * 3], own.cell[i * 3 + 1]);
+        if (run && own.year[i] >= run[0] - 1 && own.year[i] <= run[1] + 1) met++;
+        expect(many[own.year[i]]).toContain(own.photo[i]);
+      }
+      expect(met / own.portrait).toBeGreaterThan(0.97);
+      // Nothing changes hands while the observer stands still.
+      expect(fit()).toBe(false);
+    }
+  });
+
+  it("stays at rest where a line of sight meets only slices without photographs", () => {
+    const { own, stand } = seen(0.66);
+    const options = {
+      front: 0,
+      from: 0,
+      filled: (s: number) => s % 20 === 0,
+      choose: () => 0,
+      random: Math.random,
+    };
+    fitTiles(own, layout, stand, options);
+    expect(fitTiles(own, layout, stand, options)).toBe(false);
+  });
+
+  it("gives every photograph back to its own year at the front", () => {
+    const side = seen(1);
+    side.fit();
+    expect(Array.from(side.own.year)).not.toEqual(Array.from(side.own.home));
+    const front = seen(0, 0, 1);
+    fitTiles(side.own, layout, front.stand, { front: 1, from: 0, filled: () => true, choose: (s) => many[s][0], random: Math.random });
+    expect(Array.from(side.own.year)).toEqual(Array.from(side.own.home));
+  });
+
+  it("keeps the face whole at the end of the block", () => {
+    const { own, fit } = seen(0.66, 80);
+    fit();
+    for (let i = 0; i < own.portrait; i++) expect(own.year[i]).toBeGreaterThan(20);
+  });
+
   it("finds the year of the photograph pointed at", () => {
+    const { own, stand } = seen(0, 0, 1);
     const i = 7;
-    const height = 4;
-    const [x, y] = [tiles.cell[i * 3] * height, tiles.cell[i * 3 + 1] * height];
-    expect(pickPortrait(tiles, height, vec3(0, 0, 9), vec3(x / 9, y / 9, -1))).toBe(tiles.year[i]);
-    expect(pickPortrait(tiles, height, vec3(0, 0, 9), vec3(5, 0, -1))).toBeNull();
+    const p = pointOn(stand, own.cell[i * 3], own.cell[i * 3 + 1]);
+    const { eye } = stand;
+    expect(pickPortrait(own, stand, eye, vec3(p.x - eye.x, p.y - eye.y, p.z - eye.z))).toBe(own.year[i]);
+    expect(pickPortrait(own, stand, eye, vec3(5, 0, -1))).toBeNull();
+  });
+});
+
+describe("cutting a life into slices", () => {
+  const life = { years: [[1, 2, 3, 4, 5], [], [6]], halves: [2, 0, 1], birth: null };
+
+  it("makes a slice of every year, or two", () => {
+    expect(cutPeriods(life, 1).map((p) => [p.title, p.photos.length])).toEqual([["0 岁", 5], ["1 岁", 0], ["2 岁", 1]]);
+    const halves = cutPeriods(life, 2);
+    expect(halves.map((p) => p.title)).toEqual(["0 岁", "0 岁半", "1 岁", "1 岁半", "2 岁", "2 岁半"]);
+    expect(halves[0].photos).toEqual([1, 2]);
+    expect(halves[1].photos).toEqual([3, 4, 5]);
+    expect(halves.flatMap((p) => p.photos)).toEqual(life.years.flat());
+  });
+
+  it("names calendar years, and splits evenly without dates", () => {
+    const dated = cutPeriods({ ...life, halves: undefined, birth: 1944 }, 2);
+    expect(dated[1]).toMatchObject({ title: "1944 下半年", photos: [4, 5] });
+  });
+
+  it("tiles a slice without repeating photographs", () => {
+    for (const count of [6, 9, 14, 24, 48, 96, 300]) {
+      const { cols, rows } = sheetFor(count);
+      expect(cols * rows).toBeLessThanOrEqual(count);
+    }
+    expect(sheetFor(9).cols).toBeLessThan(sheetFor(96).cols);
   });
 });
 
@@ -157,6 +250,13 @@ describe("inside a year", () => {
     }
   });
 
+  it("asks one to look further round the more photographs there are, and stands few larger", () => {
+    expect(ringReach(96)).toBeGreaterThan(ringReach(48));
+    const few = createRingBuffers(6 + ECHOES);
+    arrangeRing(6, pose(), few);
+    expect(few.place[3]).toBeGreaterThan(at().place[3] * 1.5);
+  });
+
   it("holds a chosen photograph up in front of the others", () => {
     const out = at({ photo: 5, select: 1 });
     expect(pickInRing(COUNT, out, -2.95, out.place[20] / 6.4, 0)).toBe(5);
@@ -173,8 +273,8 @@ describe("inside a year", () => {
 });
 
 describe("moving through a life", () => {
-  const pack = { years: Array.from({ length: 81 }, () => [1, 2, 3]) };
-  const life = { pack } as unknown as NonNullable<Parameters<typeof createRuntime>[1]["life"]>;
+  const periods = Array.from({ length: 81 }, () => ({ photos: [1, 2, 3] }));
+  const life = { periods } as unknown as NonNullable<Parameters<typeof createRuntime>[1]["life"]>;
   const make = () => createRuntime(dataset, { reducedMotion: false, baseUrl: "/", life });
   const run = (...events: TemporalEvent[]) => events.reduce(reduce, initialState());
 
