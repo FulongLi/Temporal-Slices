@@ -2,7 +2,9 @@
 // the face of the first slice, as the block's cover: one portrait. Turned to
 // the front, each goes back along the line of sight into the slice of its
 // year, so the portrait stays the same. Travel on from the first slice and
-// the cover comes apart: every photograph sinks into its year.
+// the cover comes apart: every photograph sinks into its year. At the end of
+// the block they come out of their years and make the portrait once more,
+// before the last slices.
 
 #include <motion>
 
@@ -42,8 +44,10 @@ void main() {
   // The cover opens within the first years, one photograph after another.
   float turn = 0.5 * fract(sin(dot(aCell.xy, vec2(127.1, 311.7))) * 43758.5453);
   float open = smoothstep(turn, turn + 0.5, uCursor * uUnit / 12.0) * (1.0 - uFront);
+  float last = uCount - 1.0;
+  float close = smoothstep(turn, turn + 0.5, 1.0 - (last - uCursor * uUnit) / 12.0) * (1.0 - uFront);
   // While one slice is examined, nothing may stand in front of it.
-  float present = appear * (1.0 - uDim) * (1.0 - smoothstep(0.0, 0.5, focusAny)) * (1.0 - open);
+  float present = appear * (1.0 - uDim) * (1.0 - smoothstep(0.0, 0.5, focusAny)) * (1.0 - open * (1.0 - close));
   // The loose ones would only clutter the cover.
   present *= mix(1.0, uFront, aLoose);
 
@@ -58,6 +62,11 @@ void main() {
   vec3 seen = uEye + ray * ((z - uEye.z) / min(ray.z, -1e-3));
   p = mix(p, mix(seen, vec3(at, z), aLoose), smoothstep(0.65, 1.0, uFront));
   p.z = mix(p.z, z, open);
+  if (close > 0.0) {
+    // Before the years just passed, whose glass has not yet faded.
+    float stand = max(0.0, last - 26.0);
+    p = mix(p, placeOn(motionOf(stand), stand, at, at / uSize + 0.5, n) + vec3(0.0, 0.0, 0.02), close);
+  }
 
   vec4 view = viewMatrix * modelMatrix * vec4(p, 1.0);
   gl_Position = projectionMatrix * view;

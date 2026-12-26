@@ -25,7 +25,7 @@ export function TemporalScene({ runtime }: { runtime: TemporalRuntime }) {
       dpr={dpr}
       gl={{ antialias: false, powerPreference: "high-performance", toneMapping: NoToneMapping }}
       camera={{ fov: FOV, near: 0.05, far: 220, position: [30, 8, 40] }}
-      aria-label={`${runtime.dataset.title}: temporal volume`}
+      aria-label={runtime.life ? `${runtime.dataset.title}的一生，照片按年份排成一整块玻璃` : `${runtime.dataset.title}: temporal volume`}
       onCreated={(state) => {
         // Handy for profiling from the devtools console.
         if (import.meta.env.DEV) (window as unknown as { r3f: unknown }).r3f = state;

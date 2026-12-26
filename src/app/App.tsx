@@ -4,6 +4,7 @@ import { createLifeArchive, type Slicing } from "../life/archive";
 import { LifeHUD } from "../life/LifeHUD";
 import type { LifePack } from "../life/pack";
 import { readSlicing, rememberSlicing } from "../life/slicing";
+import { lifeSpan } from "../life/words";
 import { createRuntime, RuntimeContext, type TemporalRuntime } from "../scene/runtime";
 import { TemporalScene } from "../scene/TemporalScene";
 import { TemporalHUD, TemporalIntro } from "../ui/TemporalHUD";
@@ -69,7 +70,11 @@ export function App({ archive }: { archive: Archive }) {
         ) : (
           <TemporalHUD />
         )}
-        <TemporalIntro line={pack ? "时间不是一条线，而是一个空间。" : undefined} />
+        {pack && !pack.sample ? (
+          <TemporalIntro title={pack.name} line={[lifeSpan(pack), pack.dedication].filter(Boolean).join("　")} />
+        ) : (
+          <TemporalIntro line={pack ? "时间不是一条线，而是一个空间。" : undefined} />
+        )}
       </main>
     </RuntimeContext.Provider>
   );

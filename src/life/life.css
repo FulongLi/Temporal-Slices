@@ -44,9 +44,15 @@
   gap: 6px;
 }
 
-.life-hud.is-examining .hud-moment,
-.life-hud.is-travelling .hud-moment {
+/* The year in front is always named; facing the portrait, only the one pointed at. */
+.life-hud.mode-observe .hud-moment,
+.life-hud.is-examining .hud-moment {
   opacity: 1;
+  transform: none;
+}
+
+.life-hud.mode-observe.is-facing:not(.is-pointing) .hud-moment {
+  opacity: 0;
 }
 
 .life-hud .hud-date {
@@ -58,6 +64,36 @@
 .life-detail,
 .life-hint {
   color: rgba(214, 226, 244, 0.72);
+}
+
+/* What the family wrote. */
+.life-note,
+.life-closing {
+  font-family: var(--serif);
+  font-size: 16px;
+  line-height: 1.7;
+}
+
+.life-closing {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--gutter) + env(safe-area-inset-bottom) + 92px);
+  transform: translate(-50%, 8px);
+  width: max-content;
+  max-width: calc(100vw - 2 * var(--gutter));
+  margin: 0;
+  font-size: clamp(18px, 2vw, 24px);
+  text-align: center;
+  opacity: 0;
+  transition:
+    opacity 0.6s ease,
+    transform 1.8s ease;
+}
+
+.life-closing.is-visible {
+  opacity: 1;
+  transform: translate(-50%, 0);
+  transition: opacity 1.8s 0.9s ease, transform 1.8s 0.9s ease;
 }
 
 .life-hint {
@@ -75,18 +111,30 @@
   opacity: 1;
 }
 
-.life-hud .hud-actions button {
+.life-hud button {
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid var(--ink-faint);
+  border-radius: 2px;
+  background: rgba(2, 3, 5, 0.6);
+  color: var(--ink);
+  font: inherit;
   letter-spacing: 0.08em;
   font-size: 13px;
   text-transform: none;
+  pointer-events: auto;
+  touch-action: manipulation;
   cursor: pointer;
   transition:
     background 0.2s ease,
     border-color 0.2s ease;
 }
 
-/* One choice of two, joined. */
+/* One choice of two, joined, out of the way of the journey itself. */
 .life-slicing {
+  position: absolute;
+  top: calc(var(--gutter) + env(safe-area-inset-top));
+  right: var(--gutter);
   display: flex;
 }
 
@@ -109,17 +157,17 @@
   border-color: rgba(190, 215, 250, 0.6);
 }
 
-.life-hud .hud-actions button:hover:enabled {
+.life-hud button:hover:enabled {
   background: rgba(60, 86, 124, 0.5);
 }
 
-.life-hud .hud-actions button:focus-visible,
+.life-hud button:focus-visible,
 .life-hud a:focus-visible {
   outline: 2px solid var(--glow);
   outline-offset: 3px;
 }
 
-.life-hud .hud-actions button:disabled {
+.life-hud button:disabled {
   opacity: 0.4;
   cursor: default;
 }
@@ -140,6 +188,24 @@
   opacity: 1;
 }
 
+/* A photograph held up stays clear; only the corners with words are darkened. */
+@media (min-width: 821px) {
+  .life-hud.is-holding::after {
+    height: 340px;
+    background:
+      radial-gradient(ellipse 34% 100% at 0% 100%, rgba(2, 3, 5, 0.9) 30%, transparent),
+      radial-gradient(ellipse 34% 70% at 100% 100%, rgba(2, 3, 5, 0.9) 30%, transparent);
+  }
+}
+
+/* Opening with a person's name rather than the work's. */
+.intro.is-person .intro-title {
+  font-family: "Songti SC", "Noto Serif SC", "Source Han Serif SC", STSong, SimSun, serif;
+  font-size: clamp(30px, 4vw, 52px);
+  letter-spacing: 0.2em;
+  text-indent: 0.2em;
+}
+
 .life-hud.mode-inside .hud-archive,
 .life-hud.mode-entering .hud-archive {
   opacity: 0;
@@ -156,8 +222,12 @@
     justify-content: flex-end;
   }
 
-  .life-hud .hud-actions button {
+  .life-hud button {
     padding: 0 14px;
+  }
+
+  .life-closing {
+    bottom: calc(var(--gutter) + env(safe-area-inset-bottom) + 190px);
   }
 
   .life-hud .hud-moment {

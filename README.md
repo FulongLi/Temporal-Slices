@@ -168,10 +168,14 @@ The home page fills the same volume with one person's photographs.
   of the first slice. Turned to the front, each goes back along the observer's
   line of sight into the slice of its own year, and the picture stays the same.
   Travel on from the first slice and the cover comes apart, every photograph
-  sinking into its year; travel back and it closes.
+  sinking into its year; travel back and it closes. On the last slice they come
+  out of their years and make the portrait once more, with a closing line.
 - **A year.** Drawn out, a slice shows its photographs. Step through it as
   through any other slice, and they open out into a ring around the observer.
-- **A photograph.** One comes forward; the rest step back.
+- **A photograph.** One comes forward; the rest step back, and the day it was
+  taken and a line about it stand beside it.
+- **A year without photographs** says so, and going on from inside a year passes
+  it by.
 
 `src/life/engine/` holds the geometry of all this in plain TypeScript, with no
 DOM or Three.js, so another renderer (a headset's, say) can take it over.
@@ -186,7 +190,16 @@ licence, and the page does not tell its subject's real life.
 To build your own (needs Pillow):
 
 ```bash
-python3 scripts/build-life-pack.py ~/photos --portrait face.jpg --birth 1944 --name "…"
+python3 scripts/build-life-pack.py ~/photos --portrait face.jpg --birth 1944 --death 2025 --name "…" \
+  --dedication "…" --closing "…" --words words.csv
+```
+
+Only `--portrait`, `--name` and `--birth` are required. `words.csv` is a table of
+two columns, a year or a photo's file name and a line about it:
+
+```csv
+1966,搬进新家的那一年
+IMG_0412.jpg,院子里的第一个春天
 ```
 
 Photographs are filed by the date in their EXIF data, up to 96 a year
