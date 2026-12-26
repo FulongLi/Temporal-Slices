@@ -1,8 +1,24 @@
 import { withRetry } from "../engine/retry";
 import type { Picture } from "./engine/mosaic";
 
+/** What the family wrote; every part may be missing. */
+export interface LifeWords {
+  /** Calendar year of death. */
+  death?: number;
+  /** A line under the name. */
+  dedication?: string;
+  /** The line at the end of the block, where the portrait comes together again. */
+  closing?: string;
+  /** A line about a year, by age. */
+  notes?: Record<string, string>;
+  /** The day each photograph was taken, "1984-09-05", where its file says so. */
+  dates?: (string | null)[];
+  /** What to remember about a photograph, by its id. */
+  captions?: Record<string, string>;
+}
+
 /** An archive of one life, ready to draw. */
-export interface LifePack {
+export interface LifePack extends LifeWords {
   name: string;
   /** The photographs are placeholders, not this person's own. */
   sample: boolean;
@@ -60,7 +76,7 @@ async function loadPortrait(url: string): Promise<Picture> {
   return { width, height, data: ctx.getImageData(0, 0, width, height).data };
 }
 
-interface PackFile {
+interface PackFile extends LifeWords {
   name: string;
   sample: boolean;
   birth: number | null;

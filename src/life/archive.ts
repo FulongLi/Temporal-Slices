@@ -8,6 +8,9 @@ import { PAGE, THUMB, type LifePack } from "./pack";
 const ASPECT = 4 / 3;
 /** Ways to tile a slice, by how many photographs they hold. */
 const SHEETS = [
+  { cols: 1, rows: 1 },
+  { cols: 2, rows: 1 },
+  { cols: 2, rows: 2 },
   { cols: 3, rows: 2 },
   { cols: 4, rows: 3 },
   { cols: 5, rows: 4 },

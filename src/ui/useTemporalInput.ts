@@ -10,8 +10,8 @@ const CLICK_SLOP = 5;
 /** The same for a finger, which is less steady; beyond it a touch travels. */
 const TOUCH_SLOP = 10;
 
-/** Buttons in the HUD handle their own input. */
-const onButton = (event: Event) => event.target instanceof Element && event.target.closest("button") !== null;
+/** Buttons and links in the HUD handle their own input. */
+const onButton = (event: Event) => event.target instanceof Element && event.target.closest("button, a") !== null;
 
 /**
  * Wheel / trackpad, pointer, keyboard and touch input. Everything is
@@ -63,6 +63,9 @@ export function useTemporalInput(runtime: TemporalRuntime, element: HTMLElement 
       store.dispatch({ type: "select", index });
     };
 
+    /** Whether there is anything to enter: a year may have no photographs. */
+    const enterable = (index: number) => !life || life.periods[index].photos.length > 0;
+
     const onKey = (event: KeyboardEvent) => {
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       const s = store.getState();
@@ -103,7 +106,11 @@ export function useTemporalInput(runtime: TemporalRuntime, element: HTMLElement 
             focusOn(s.hover ?? s.present);
             return;
           }
-          if (s.mode === "observe" || s.mode === "focus") navigation.goTo(s.focus ?? s.hover ?? s.present);
+          if (s.mode === "observe" || s.mode === "focus") {
+            const index = s.focus ?? s.hover ?? s.present;
+            if (!enterable(index)) return focusOn(index);
+            navigation.goTo(index);
+          }
           store.dispatch({ type: "enter" });
           return;
         case "Escape":
@@ -194,7 +201,7 @@ export function useTemporalInput(runtime: TemporalRuntime, element: HTMLElement 
       if (onButton(event)) return;
       const s = store.getState();
       const index = s.hover ?? s.focus;
-      if (index === null || !browsing()) return;
+      if (index === null || !browsing() || !enterable(index)) return;
       navigation.goTo(index);
       store.dispatch({ type: "enter", index });
     };

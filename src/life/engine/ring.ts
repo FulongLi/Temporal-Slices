@@ -12,6 +12,8 @@ import { seeded } from "./mosaic";
 const RADIUS = 11.8;
 /** Loose, faint repeats beyond the ring, so the space does not end there. */
 export const ECHOES = 90;
+/** Too few photographs would only be seen repeating, so a quiet year stays quiet. */
+export const echoesFor = (count: number) => (count < 12 ? 0 : ECHOES);
 
 export interface RingPose {
   /** 0..1, from lying in the slice to standing in the ring. */
@@ -48,6 +50,8 @@ const SEEDS = Float32Array.from({ length: 1024 }, () => random());
 /** Rows and columns of the ring, the angle between columns, and how much larger than usual its photographs are: few stand larger. */
 function ringGrid(count: number, tall: boolean) {
   const full = tall ? 6 : 4;
+  // One, two or three stand side by side (on a tall screen, one above another).
+  if (count <= 3) return { rows: tall ? Math.max(1, count) : 1, cols: tall ? 1 : Math.max(1, count), wide: 0.38, grow: tall ? 1.9 : 2.3 };
   const rows = count <= (tall ? 8 : 6) ? full / 2 : count <= (tall ? 20 : 24) ? (tall ? 4 : 3) : full;
   const grow = full / rows;
   return { rows, cols: Math.ceil(count / rows), wide: (tall ? 0.125 : 0.152) * grow, grow };

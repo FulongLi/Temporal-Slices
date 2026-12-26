@@ -159,15 +159,15 @@ export function TemporalHUD() {
 }
 
 /** A brief title card while the volume assembles. */
-export function TemporalIntro({ line = "Time is not a timeline. Time is a space." }: { line?: string }) {
+export function TemporalIntro({ title, line = "Time is not a timeline. Time is a space." }: { title?: string; line?: string }) {
   const [gone, setGone] = useState(false);
   useEffect(() => {
-    const timer = window.setTimeout(() => setGone(true), 1600);
+    const timer = window.setTimeout(() => setGone(true), title ? 2600 : 1600);
     return () => window.clearTimeout(timer);
-  }, []);
+  }, [title]);
   return (
-    <div className={`intro ${gone ? "is-gone" : ""}`} aria-hidden="true">
-      <span className="intro-title">Temporal Slices</span>
+    <div className={`intro ${title ? "is-person" : ""} ${gone ? "is-gone" : ""}`} aria-hidden="true">
+      <span className="intro-title">{title ?? "Temporal Slices"}</span>
       <span className="intro-line">{line}</span>
     </div>
   );

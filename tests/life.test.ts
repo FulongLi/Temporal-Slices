@@ -12,9 +12,10 @@ import {
   vec3,
 } from "../src/engine";
 import { cutPeriods, sheetFor } from "../src/life/archive";
+import { closingOf, dayTaken, lifeSpan, neighbour } from "../src/life/words";
 import { assignTiles, cutCells, type Picture } from "../src/life/engine/mosaic";
 import { coverAt, GATHER, pickPortrait, portraitView } from "../src/life/engine/portrait";
-import { arrangeRing, createRingBuffers, ECHOES, pickInRing, ringReach, type RingPose } from "../src/life/engine/ring";
+import { arrangeRing, createRingBuffers, ECHOES, echoesFor, pickInRing, ringPlace, ringReach, type RingPose } from "../src/life/engine/ring";
 import { createRuntime } from "../src/scene/runtime";
 import { settleTurn, turnBy, turnPhoto, turnToFront, turnToSide, visitYear } from "../src/life/view";
 
@@ -134,6 +135,37 @@ describe("the portrait", () => {
     expect(pickPortrait(tiles, cover, eye, to)).toBe(tiles.year[i]);
     expect(pickPortrait(tiles, cover, eye, vec3(5, 0, -1))).toBeNull();
     expect(pickPortrait(tiles, cover, eye, vec3(0, 0, 1))).toBeNull();
+  });
+});
+
+describe("words", () => {
+  const periods = [[1], [], [], [2, 3], []].map((photos) => ({ photos }));
+
+  it("goes on to the next year that has photographs", () => {
+    expect(neighbour(periods, 0, 1)).toBe(3);
+    expect(neighbour(periods, 3, -1)).toBe(0);
+    expect(neighbour(periods, 3, 1)).toBeNull();
+    expect(neighbour(periods, 0, -1)).toBeNull();
+  });
+
+  it("says when someone lived and when a photograph was taken, as far as is known", () => {
+    expect(lifeSpan({ birth: 1944, death: 2025 })).toBe("1944 – 2025");
+    expect(lifeSpan({ birth: 1944 })).toBe("生于 1944");
+    expect(lifeSpan({ birth: null })).toBe("");
+    expect(dayTaken("1984-09-05")).toBe("1984 年 9 月 5 日");
+    expect(dayTaken(null)).toBe("");
+    expect(closingOf({})).not.toBe("");
+    expect(closingOf({ closing: "再见" })).toBe("再见");
+  });
+
+  it("shows few photographs once each, in the middle", () => {
+    expect(sheetFor(1)).toEqual({ cols: 1, rows: 1 });
+    for (const count of [1, 2, 3]) for (const aspect of [0.5, 1.6]) {
+      expect(sheetFor(count).cols * sheetFor(count).rows).toBeLessThanOrEqual(count);
+      expect(echoesFor(count)).toBe(0);
+      const places = Array.from({ length: count }, (_, i) => ringPlace(i, count, aspect));
+      expect(Math.abs(places.reduce((s, p) => s + p.rise, 0) / count)).toBeLessThan(0.03);
+    }
   });
 });
 

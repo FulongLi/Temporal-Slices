@@ -19,7 +19,7 @@ import fragmentShader from "../shaders/ring.frag.glsl?raw";
 import vertexShader from "../shaders/ring.vert.glsl?raw";
 import { withSpectral } from "../volume/SpectralLook";
 import { sheetFor, type LifeArchive } from "./archive";
-import { arrangeRing, createRingBuffers, ECHOES, pickInRing, type RingPose } from "./engine/ring";
+import { arrangeRing, createRingBuffers, ECHOES, echoesFor, pickInRing, type RingPose } from "./engine/ring";
 import { DETAIL_COLS, thumbPlace, thumbTexture, yearTexture } from "./textures";
 
 /** Seconds for one year to give way to another, and for a photograph to come forward. */
@@ -90,7 +90,7 @@ export function LifeYear({ life }: { life: LifeArchive }) {
     now.detail = null;
     parts.material.uniforms.uDetail.value = parts.blank;
     parts.material.uniforms.uDetailReady.value = 0;
-    const total = photos.length ? photos.length + ECHOES : 0;
+    const total = photos.length + echoesFor(photos.length);
     for (let i = 0; i < total; i++) {
       parts.thumb.setXYZ(i, ...thumbPlace(photos[i % photos.length]));
       parts.slot.setXY(i, i < photos.length ? i % DETAIL_COLS : -1, Math.floor(i / DETAIL_COLS));

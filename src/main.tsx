@@ -17,13 +17,16 @@ async function loadArchive(): Promise<Archive> {
     const { datasets, defaultId } = await loadDatasets();
     return { dataset: normalizeDataset(datasets[requested ?? defaultId] ?? datasets[defaultId]) };
   }
-  return { pack: await loadPack(import.meta.env.BASE_URL) };
+  const pack = await loadPack(import.meta.env.BASE_URL);
+  if (!pack.sample) document.title = pack.name;
+  return { pack };
 }
 
 const root = createRoot(document.getElementById("root")!);
 root.render(
   <main className="error-screen" aria-busy="true">
     <h1>Temporal Slices</h1>
+    {document.documentElement.lang.startsWith("zh") && <p>正在取出照片…</p>}
   </main>,
 );
 loadArchive().then(

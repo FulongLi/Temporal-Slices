@@ -2,6 +2,7 @@ import { clamp, DEFAULT_VOLUME } from "../engine";
 import type { TemporalRuntime } from "../scene/runtime";
 import { FACE_REACH } from "./engine/portrait";
 import { ringReach } from "./engine/ring";
+import { neighbour } from "./words";
 
 const { yaw: REST_YAW, pitch: REST_PITCH } = DEFAULT_VOLUME.view;
 /** How far the view may turn, from well past the front to further along the side. */
@@ -37,11 +38,12 @@ export function gazeBy({ gaze, store, life }: TemporalRuntime, yaw: number, pitc
   gaze.pitch = clamp(gaze.pitch + pitch, -0.35, 0.35);
 }
 
-/** Go to the slice before or after, from inside one. */
-export function visitYear({ store, navigation }: TemporalRuntime, step: number) {
+/** Go to the slice before or after that has photographs, from inside one. */
+export function visitYear({ store, navigation, life }: TemporalRuntime, step: number) {
   const { focus } = store.getState();
-  if (focus === null) return;
-  const index = clamp(focus + step, 0, navigation.max);
+  if (focus === null || !life) return;
+  const index = neighbour(life.periods, focus, step);
+  if (index === null) return;
   // The glass outside keeps up, so leaving comes out of the right slice.
   navigation.jump(index);
   store.dispatch({ type: "visit", index });
